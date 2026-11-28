@@ -8,7 +8,7 @@ requires_login: false
 live_walk: false
 dependencies: []
 domains: [linkedin.com]
-max_results_per_query: 30
+max_results_per_query: 100
 min_seconds_between_requests: 5
 last_verified: 2026-11-17
 ---
@@ -136,8 +136,8 @@ of this yourself.
 
   Postings older than the run's window are skipped by the reader and, if
   any got through, dropped by the import.
-- `start`: `0`, then `10`, then `20`: at most 3 pages per title
-  (`max_results_per_query: 30`), fewer when a page has fewer than 10 cards.
+- `start`: `0`, then `10`, then `20`: at most 10 pages per title
+  (`max_results_per_query: 100`), fewer when a page has fewer than 10 cards.
 - At least `min_seconds_between_requests` (5) between any two requests,
   also between one call and the next.
 - One posting page per job id per run, never for a posting stored by an
@@ -214,7 +214,7 @@ apply link.
   access that LinkedIn does not permit. The realistic consequence is that
   LinkedIn throttles or blocks requests from the user's IP address for a
   while. Tell the user this before they turn LinkedIn on.
-- At least 5 seconds between requests; at most 3 search pages per title and
+- At least 5 seconds between requests; at most 10 search pages per title and
   one posting page per job id per run; postings stored by an earlier run are
   not opened again.
 - Read-only: never apply, save, follow, message, or sign in.
