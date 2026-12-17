@@ -4,8 +4,9 @@ One call searches one title on LinkedIn's guest search (logged out, no
 cookies, no redirects followed), opens the public page of each new posting,
 and writes a drafts file to the run's capture folder. The pacing, the page
 limit, and the stop conditions of the provider file are applied here, also
-across calls of the same run. What needs judgment (work mode and its detail,
-language, flags, a salary in the text) is left to the agent's reading.
+across calls of the same run. A long title takes several calls: each one ends at a page
+boundary once its time is spent, with its drafts written. What needs judgment (work mode
+and its detail, language, flags, a salary in the text) is left to the agent's reading.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from pathlib import Path
 
 from .. import db
 from ..errors import JobTrackerError
@@ -38,7 +40,8 @@ CONTRACT_TYPES = {"Full-time": "full-time", "Part-time": "part-time", "Contract"
 SIGN_IN_MARKERS = ("session_key", "sign-in-form", "authwall")
 UNREADABLE = (404, 410)  # the posting was removed: listed, not a reason to stop
 LOCK_FILE = "linkedin.lock"
-STALE_LOCK_SECONDS = common.STALE_LOCK_SECONDS
+CALL_SECONDS = 180       # no new search page after this long in one call
+STALE_LOCK_SECONDS = 300 # the lock is renewed at every request, at most ~150 s apart
 
 # (status, body, where a redirect points[, Retry-After]); the fourth item is optional.
 Fetch = Callable[[str], tuple]
@@ -273,26 +276,39 @@ def read(paths: Paths, run_id: int, title: str, location: str | None = None, *,
     with db.session(paths) as conn:
         ctx = common.context(conn, paths, run_id, PROVIDER, LABEL, now=clock())
     ctx.folder.mkdir(parents=True, exist_ok=True)
-    lock = common.lock(ctx, LABEL, clock())
+    lock = common.lock(ctx, LABEL, clock(), STALE_LOCK_SECONDS)
     try:
         if common.already_done(ctx, common.title_key(title, location)):
             return common.done_summary(PROVIDER, title)
-        return _read(paths, ctx, title, location, fetch, clock, sleep, rand)
+        return _read(paths, ctx, title, location, fetch, clock, sleep, rand, lock)
     finally:
         lock.unlink(missing_ok=True)
 
 
+def _undo_cut_off_call(state: dict) -> None:
+    """A call that was cut off wrote no drafts: forget what it read, so that its pages
+    and postings are read again."""
+    cut = state.pop("open_call", None)
+    if cut:
+        del state["job_ids"][cut["job_ids"]:]
+        common.progress(state, cut["key"])["pages"] = cut["pages"]
+
+
 def _read(paths: Paths, ctx: common.Context, title: str, location: str | None, fetch: Fetch,
           clock: Callable[[], float], sleep: Callable[[float], None],
-          rand: Callable[[], float]) -> dict:
+          rand: Callable[[], float], lock: Path) -> dict:
     state = common.load_state(ctx)
     key = common.title_key(title, location)
+    _undo_cut_off_call(state)
     done_pages = common.progress(state, key)["pages"]
+    state["open_call"] = {"key": key, "pages": done_pages, "job_ids": len(state["job_ids"])}
+    started = clock()
     handled = set(state["job_ids"])
     summary: dict = {"provider": PROVIDER, "title": title, "requests": 0, "pages": 0,
                      "cards": 0, "outside_window": 0, "duplicate_in_run": 0, "already_seen": 0,
                      "new": 0, "unreadable": [], "drafts_path": None, "stopped": None,
-                     "title_problem": None, "title_retries": 0}
+                     "title_problem": None, "title_retries": 0, "more": False,
+                     "cap_reached": False}
     drafts: list[dict] = []
     seen: list[dict] = []
     max_pages = max(1, ctx.max_results // PAGE_SIZE)
@@ -310,6 +326,7 @@ def _read(paths: Paths, ctx: common.Context, title: str, location: str | None, f
         finally:
             state["last_request_at"] = clock()
             common.save_state(ctx, state)
+            lock.write_text(str(clock()), encoding="utf-8")
         (ctx.folder / f"{PROVIDER}-{state['requests']}.html").write_bytes(body)
         retry_after = common.parse_retry_after(rest[0] if rest else None, clock())
         return status, body.decode("utf-8", "replace"), where, retry_after
@@ -346,6 +363,9 @@ def _read(paths: Paths, ctx: common.Context, title: str, location: str | None, f
     missing = 0   # postings without a description in a row
     try:
         for page in range(done_pages, max_pages):
+            if page > done_pages and clock() - started >= CALL_SECONDS:
+                summary["more"] = True
+                break
             query = {"keywords": title, "location": location, "f_TPR": window(ctx.days),
                      "start": page * PAGE_SIZE}
             url = SEARCH_URL + "?" + urllib.parse.urlencode(
@@ -387,8 +407,11 @@ def _read(paths: Paths, ctx: common.Context, title: str, location: str | None, f
             common.progress(state, key)["pages"] = page + 1
             if len(cards) < PAGE_SIZE:
                 break
+        else:
+            summary["cap_reached"] = True   # the last page allowed was still full
     except common.TitleProblem as problem:
         common.title_problem(summary, problem)
     except _Stop as stop:
         summary["stopped"] = common.stopped(stop)
+    del state["open_call"]
     return common.finish(paths, ctx, state, summary, drafts, seen, key, now=clock())

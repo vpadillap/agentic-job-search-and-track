@@ -179,9 +179,87 @@ def test_posting_age_window(days, expected):
 def test_paging_stops_at_ten_pages(workspace, run, fake):
     for start in range(0, 110, 10):
         fake.searches[(TITLE, start)] = page(*(card(1000 + start + i) for i in range(10)))
+    summaries = [read(workspace, run, fake)]
+    while summaries[-1]["more"]:
+        summaries.append(read(workspace, run, fake))
+    assert sum(s["pages"] for s in summaries) == len(fake.search_requests()) == 10
+    assert sum(s["new"] for s in summaries) == 100
+    assert len(set(fake.posting_requests())) == len(fake.posting_requests()) == 100
+    assert [s["cap_reached"] for s in summaries] == [False] * (len(summaries) - 1) + [True]
+    assert read(workspace, run, fake)["already_done"]
+
+
+# ── long titles: several calls, and calls cut off ─────────────────────────
+
+def test_a_long_title_takes_several_calls(workspace, run, fake):
+    for start in range(0, 50, 10):
+        fake.searches[(TITLE, start)] = page(*(card(1000 + start + i) for i in range(10)))
+    began = fake.now
+    first = read(workspace, run, fake)
+    assert first["more"] and first["stopped"] is None and not first["cap_reached"]
+    # The page being read is finished: past the time limit by one page at most.
+    assert linkedin.CALL_SECONDS <= fake.now - began < linkedin.CALL_SECONDS + 60
+    assert first["new"] == first["pages"] * 10 == len(drafts_of(first))
+    second = read(workspace, run, fake)
+    assert not second["more"] and first["new"] + second["new"] == 50
+    assert first["drafts_path"] != second["drafts_path"]
+    gaps = [b - a for a, b in zip(fake.times, fake.times[1:], strict=False)]
+    assert min(gaps) >= 5
+
+
+def test_a_short_title_ends_in_one_call(workspace, run, fake):
+    fake.searches[(TITLE, 0)] = page(card(1))
     summary = read(workspace, run, fake)
-    assert summary["pages"] == 10 and len(fake.search_requests()) == 10
-    assert summary["new"] == 100 and len(fake.posting_requests()) == 100
+    assert summary["more"] is False and summary["cap_reached"] is False
+
+
+def test_a_call_cut_off_is_read_again(workspace, run, fake, monkeypatch):
+    fake.searches[(TITLE, 0)] = page(*(card(1000 + i) for i in range(10)))
+    fake.searches[(TITLE, 10)] = page(card(2001), card(2002))
+    real = fake.fetch
+
+    def dies(url):
+        if url.endswith("/2002/"):
+            raise KeyboardInterrupt
+        return real(url)
+    monkeypatch.setattr(fake, "fetch", dies)
+    with pytest.raises(KeyboardInterrupt):
+        read(workspace, run, fake)
+    monkeypatch.setattr(fake, "fetch", real)
+    again = read(workspace, run, fake)
+    assert again["new"] == 12 and again["duplicate_in_run"] == 0
+
+
+def test_a_cut_off_call_keeps_what_earlier_calls_drafted(workspace, run, fake, monkeypatch):
+    for start in range(0, 50, 10):
+        fake.searches[(TITLE, start)] = page(*(card(1000 + start + i) for i in range(10)))
+    first = read(workspace, run, fake)
+    real = fake.fetch
+
+    def dies(url):
+        if "/jobs/view/" in url:
+            raise KeyboardInterrupt
+        return real(url)
+    monkeypatch.setattr(fake, "fetch", dies)
+    with pytest.raises(KeyboardInterrupt):
+        read(workspace, run, fake)
+    monkeypatch.setattr(fake, "fetch", real)
+    second = read(workspace, run, fake)
+    assert first["new"] + second["new"] == 50
+    assert len(set(fake.posting_requests())) == 50
+
+
+def test_the_lock_is_renewed_at_every_request(workspace, run, fake, monkeypatch):
+    fake.searches[(TITLE, 0)] = page(card(1))
+    real, held = fake.fetch, []
+
+    def look(url):
+        lock = next(workspace.home.rglob(linkedin.LOCK_FILE), None)
+        held.append(float(lock.read_text(encoding="utf-8")))
+        return real(url)
+    monkeypatch.setattr(fake, "fetch", look)
+    read(workspace, run, fake)
+    assert held[1] >= held[0] and len(held) == 2
 
 
 def test_a_short_page_is_the_last(workspace, run, fake):

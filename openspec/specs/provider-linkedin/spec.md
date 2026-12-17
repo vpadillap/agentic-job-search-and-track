@@ -48,7 +48,8 @@ LinkedIn ignores them for visitors; they are read from each posting instead.
 ### Requirement: Pacing and stop conditions
 The provider SHALL wait at least 5 seconds between LinkedIn requests,
 including between separate calls of the reader in the same run, SHALL read at
-most 3 result pages per target title, and SHALL open a posting's page at most
+most 10 result pages per target title, fewer when a page has fewer than 10
+postings or none, and SHALL open a posting's page at most
 once per job id per run, only for postings published inside the run's window
 and not already stored by an earlier run. A throttling response (HTTP 429 or
 999) SHALL be handled by the provider-throttling policy: waiting and repeating
@@ -118,6 +119,22 @@ site may have changed.
 - **WHEN** a LinkedIn request fails at the network level
 - **THEN** LinkedIn stops for the run with reason `error`, as before
 
+#### Scenario: Paging to the last page
+- **WHEN** a title's search inside the window has 47 postings
+- **THEN** the reader reads five result pages, the fifth with 7 postings, and reads no sixth page
+
+#### Scenario: Page limit
+- **WHEN** a title's ten result pages all have 10 postings
+- **THEN** the reader reads no eleventh page and the summary says the limit was reached
+
+#### Scenario: A long title over several calls
+- **WHEN** a call's time budget is spent before a title's results end
+- **THEN** the call ends after the page it was reading, its drafts are written, the summary says the title has more to read, and the next call for the same title goes on from there without opening any posting a second time in the run
+
+#### Scenario: A call cut off
+- **WHEN** a call is cut off before writing its drafts
+- **THEN** the next call for that title reads again the pages and postings of the lost call, and nothing that earlier calls drafted
+
 ### Requirement: Posting fields from the posting page
 For each posting the provider SHALL record LinkedIn's numeric job id as the
 external id, the canonical `linkedin.com/jobs/view/<id>/` link, the title,
@@ -177,7 +194,8 @@ fields (job id, canonical link, title, company, location, country,
 publication date, complete description as plain text, seniority, contract
 type) filled in, and the fields that need the agent's reading (work mode,
 work-mode detail, language, flags, published salary) left empty. It SHALL
-print a short summary with the path of that file and what it did. The agent
+print a short summary with the path of that file, what it did, and whether
+the title has more result pages to read in a later call. The agent
 SHALL read the drafts and give its reading of each one; it SHALL NOT parse
 LinkedIn pages itself.
 
@@ -188,3 +206,7 @@ LinkedIn pages itself.
 #### Scenario: The agent only reads
 - **WHEN** the drafts file has been written
 - **THEN** the agent decides each posting's work mode, detail, language, flags, and stated salary from its title and description, and imports the drafts with those readings without retyping any description
+
+#### Scenario: Calling again while there is more
+- **WHEN** the summary says the title has more to read
+- **THEN** the agent imports the drafts and runs the reader again for the same title, until the summary says there is no more

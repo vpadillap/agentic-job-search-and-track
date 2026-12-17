@@ -2,7 +2,8 @@
 
 ## Purpose
 
-TBD - created by archiving change add-provider-remoterocketship. Update Purpose after archive.
+Finding remote postings through Remote Rocketship's public list, logged out, and
+reading each one at its original page, never from Remote Rocketship's text.
 
 ## Requirements
 

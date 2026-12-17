@@ -63,14 +63,15 @@ refuses a call while another one for the same run is still running
    "<country>"`. `<country>` is the profile's `country` written as its
    English name (`PE` → `Peru`, `US` → `United States`, `MX` → `Mexico`).
    Leave `--location` out when the profile has no country. A call takes
-   about 5 seconds per page opened: a title with many new postings can take
-   10 minutes or more.
+   up to about 5 minutes (the pacing is part of it), longer only if LinkedIn
+   asks to slow down: give the command a time limit of 10 minutes.
 2. Read the summary it prints (`read`): `new` postings, `already_seen`
    (stored by an earlier run and recorded as seen without opening them
    again), `outside_window`, `duplicate_in_run` (found under an earlier
    title), `unreadable` (pages that could not be read, usually removed
-   postings: they are not imported; mention them to the user), and
-   `stopped`.
+   postings: they are not imported; mention them to the user),
+   `more` (the title goes on: see step 5), `cap_reached` (100 results read
+   and there may be more: say so in the report), and `stopped`.
 3. If `drafts_path` is set, read that file. Each draft is an import record
    with the fixed fields already filled in. For each draft decide its
    reading (see "Fields to extract") and write all the readings into one
@@ -89,7 +90,9 @@ refuses a call while another one for the same run is still running
    `work_mode`, `work_mode_detail`, `language`, `flags`, and
    `published_salary`. Never copy or retype a description: it is taken from
    the draft as captured.
-5. If `stopped` is set, import the drafts it wrote before stopping, then:
+5. If `more` is true, import the drafts and run the same command again for the
+   same title, until `more` is false. Only then go on with the next title.
+   If `stopped` is set, import the drafts it wrote before stopping, then:
 
    - reason `throttled`: LinkedIn is cooling down until `resume_after`. Go on
      with the next provider and tell the user when LinkedIn may go on. After
@@ -139,6 +142,11 @@ of this yourself.
   any got through, dropped by the import.
 - `start`: `0`, then `10`, then `20`: at most 10 pages per title
   (`max_results_per_query: 100`), fewer when a page has fewer than 10 cards.
+- After 3 minutes a call starts no new page: it finishes the one it is
+  reading, writes its drafts, and answers `more: true`. The next call for the
+  same title goes on from the next page. A call that was cut off (closed
+  terminal, time limit) left no drafts: the next one reads its pages again. It
+  is refused with `reader_busy` for up to 5 minutes after the cut.
 - At least `min_seconds_between_requests` (5) between any two requests,
   also between one call and the next.
 - One posting page per job id per run, never for a posting stored by an

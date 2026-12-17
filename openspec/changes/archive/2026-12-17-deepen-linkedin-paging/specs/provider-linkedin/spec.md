@@ -2,9 +2,9 @@
 
 ### Requirement: Pacing and stop conditions
 The provider SHALL wait at least 5 seconds between LinkedIn requests,
-including between separate calls of the reader in the same run, SHALL read every
-result page of a target title until a page has fewer than 10 postings or
-none, or the provider file's safety cap is reached, and SHALL open a posting's page at most
+including between separate calls of the reader in the same run, SHALL read at
+most 10 result pages per target title, fewer when a page has fewer than 10
+postings or none, and SHALL open a posting's page at most
 once per job id per run, only for postings published inside the run's window
 and not already stored by an earlier run. A throttling response (HTTP 429 or
 999) SHALL be handled by the provider-throttling policy: waiting and repeating
@@ -74,17 +74,21 @@ site may have changed.
 - **WHEN** a LinkedIn request fails at the network level
 - **THEN** LinkedIn stops for the run with reason `error`, as before
 
-#### Scenario: Paging to the end of the window
+#### Scenario: Paging to the last page
 - **WHEN** a title's search inside the window has 47 postings
 - **THEN** the reader reads five result pages, the fifth with 7 postings, and reads no sixth page
 
-#### Scenario: Safety cap
-- **WHEN** a title's result pages keep returning 10 postings up to the safety cap
-- **THEN** the reader stops at the cap and the summary says the cap was reached
+#### Scenario: Page limit
+- **WHEN** a title's ten result pages all have 10 postings
+- **THEN** the reader reads no eleventh page and the summary says the limit was reached
 
 #### Scenario: A long title over several calls
 - **WHEN** a call's time budget is spent before a title's results end
 - **THEN** the call ends after the page it was reading, its drafts are written, the summary says the title has more to read, and the next call for the same title goes on from there without opening any posting a second time in the run
+
+#### Scenario: A call cut off
+- **WHEN** a call is cut off before writing its drafts
+- **THEN** the next call for that title reads again the pages and postings of the lost call, and nothing that earlier calls drafted
 
 ### Requirement: Drafts for the agent's reading
 For each target title, the system's LinkedIn reader SHALL write a drafts file
