@@ -56,7 +56,9 @@ applicant-tracking boards, and on reputable sites that have no provider file.
   - writes drafts from the posting's `JobPosting` data, verbatim.
 - Lever and Ashby boards are read through their documented public posting
   APIs (`api.lever.co/v0/postings/…`, `api.ashbyhq.com/posting-api/…`);
-  `robots.txt` is not asked for those APIs.
+  `robots.txt` is not asked for those APIs. A Workable posting
+  (`apply.workable.com/<company>/j/<code>`) is read from the public data its
+  own page loads.
 - Use the browser extension (the user's Chrome) only when the reader reports
   a page as `needs_browser`, Playwright cannot be installed, **and** the user
   said in this conversation that they are present. Read only; never for a
@@ -81,6 +83,7 @@ private providers. Today:
 | greenhouse | `greenhouse.io` (`job-boards.greenhouse.io`, `boards.greenhouse.io`, `job-boards.eu.greenhouse.io`) |
 | getonbrd | `getonbrd.com` |
 | computrabajo | `computrabajo.com` and its country sites (`pe.computrabajo.com`…) |
+| remoterocketship | `remoterocketship.com` |
 
 ### Job boards without a provider file
 

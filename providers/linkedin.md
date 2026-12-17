@@ -62,8 +62,9 @@ refuses a call while another one for the same run is still running
    `jt providers read linkedin <run_id> --title "<title>" --location
    "<country>"`. `<country>` is the profile's `country` written as its
    English name (`PE` → `Peru`, `US` → `United States`, `MX` → `Mexico`).
-   Leave `--location` out when the profile has no country. A call takes up
-   to about 3 minutes (the pacing is part of it).
+   Leave `--location` out when the profile has no country. A call takes
+   about 5 seconds per page opened: a title with many new postings can take
+   10 minutes or more.
 2. Read the summary it prints (`read`): `new` postings, `already_seen`
    (stored by an earlier run and recorded as seen without opening them
    again), `outside_window`, `duplicate_in_run` (found under an earlier
@@ -277,7 +278,7 @@ be read is listed in `unreadable` and the title goes on.
   because pages come back normally, but the cards are identical to the
   unfiltered search. Work mode and contract type come from each posting.
 - **Relevance order.** Without date sorting, the newest postings can sit
-  beyond page 3. The age window keeps results recent; nothing else can be
+  beyond page 10. The age window keeps results recent; nothing else can be
   done logged out.
 - **Wrong seniority on the guest detail endpoint.** It said "Not Applicable"
   where the posting page said "Mid-Senior level". The reader uses the

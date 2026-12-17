@@ -72,6 +72,8 @@ ATS_HOSTS = ("lever.co", "ashbyhq.com", "myworkdayjobs.com", "smartrecruiters.co
 LEVER = re.compile(r"^https://jobs\.(?:eu\.)?lever\.co/(?P<co>[\w.-]+)(?:/(?P<id>[0-9a-f-]{36}))?"
                    r"/?$")
 ASHBY = re.compile(r"^https://jobs\.ashbyhq\.com/(?P<co>[\w.%-]+)(?:/(?P<id>[0-9a-f-]{36}))?/?$")
+WORKABLE = re.compile(r"^https://apply\.workable\.com/(?P<co>[\w.-]+)/j/(?P<id>[0-9A-Z]+)/?$")
+CHALLENGE_TEXT_CHARS = 1500      # a check page says little besides the check
 REMOTE = ("remote", "remoto", "anywhere", "teletrabajo")
 
 Getter = Callable[[str], tuple[int | None, str, str]]      # url -> (status, body, final url)
@@ -143,12 +145,12 @@ def is_ats(host: str) -> bool:
     return any(providers.host_matches(host, d) for d in ATS_HOSTS)
 
 
-def refusal(url: str) -> str | None:
-    """Why a link is never requested here, or None."""
+def refusal(url: str, provider: str = PROVIDER) -> str | None:
+    """Why a link is never requested by `provider`'s reader, or None."""
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return "not_a_web_page"
-    if providers.owner_of(parts.hostname, besides=PROVIDER):
+    if providers.owner_of(parts.hostname, besides=provider):
         return "provider_domain"
     if NOT_PAGES.search(parts.path):
         return "sign_in_or_apply_page"
@@ -247,6 +249,22 @@ def needs_browser(page: str) -> bool:
     return bool(JS_SHELL.search(page or "")) or len(plain_text(page)) < MIN_POSTING_CHARS
 
 
+def is_challenge_page(page: str) -> bool:
+    """A page that is only a security check. Normal pages may load a captcha script for
+    their form, so a page that shows something else is not one."""
+    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+    if common.is_challenge(html_lib.unescape(title.group(1)) if title else ""):
+        return True
+    text = plain_text(page)
+    if len(text) >= CHALLENGE_TEXT_CHARS:
+        return False
+    if CHALLENGE.search(text) or (title and CHALLENGE.search(title.group(1))):
+        return True
+    # No words at all: only the markup can tell. A titled page is the site's own.
+    return not text and not (title and title.group(1).strip()) \
+        and bool(CHALLENGE.search(page[:20000]))
+
+
 def numbered(url: str, text: str) -> str:
     lines = text.splitlines()
     width = len(str(len(lines)))
@@ -334,13 +352,19 @@ def read(paths: Paths, run_id: int, title: str, location: str | None = None, *,
     ctx.folder.mkdir(parents=True, exist_ok=True)
     lock = common.lock(ctx, LABEL, clock())
     try:
-        return _Reader(paths, ctx, title, location, get, renderer or None, clock, sleep).run(
+        return Reader(paths, ctx, title, location, get, renderer or None, clock, sleep).run(
             items)
     finally:
         lock.unlink(missing_ok=True)
 
 
-class _Reader:
+class Reader:
+    """Reads posting links politely and verbatim. Other readers that find links to
+    original postings extend it under their own provider id."""
+
+    provider = PROVIDER
+    follow_listings = True       # a page with matching links is a careers listing
+
     def __init__(self, paths: Paths, ctx: common.Context, title: str, location: str | None,
                  get: Getter, renderer: Renderer | None, clock: Callable[[], float],
                  sleep: Callable[[float], None]) -> None:
@@ -357,7 +381,7 @@ class _Reader:
         self.ranks: dict[str, int] = {}
         self.seen: list[dict] = []
         self.summary: dict = {
-            "provider": PROVIDER, "title": title, "requests": 0, "links": 0,
+            "provider": self.provider, "title": title, "requests": 0, "links": 0,
             "pages_read": 0, "rendered": 0, "refused": [], "refused_hosts": {},
             "suggest_provider": [], "needs_browser": [], "no_structured_data": [],
             "candidate_links": [], "other_title": [], "closed": [], "gone": [],
@@ -365,6 +389,22 @@ class _Reader:
             "already_seen": 0, "new": 0,
             "capped": False, "drafts_path": None, "stopped": None,
             "browser": "installed" if renderer else f"not installed: {INSTALL}"}
+
+        self._forget_lost_drafts()
+
+    def _forget_lost_drafts(self) -> None:
+        """A call that was cut off left postings marked as drafted without their drafts
+        file: forget those, so that they are read again."""
+        written = set()
+        for name in self.state["drafts"]:
+            path = self.ctx.folder / name
+            if path.is_file():
+                written |= {d["url"] for d in json.loads(path.read_text(encoding="utf-8"))}
+        self.state["fingerprints"] = {
+            k: url for k, url in self.state["fingerprints"].items() if url in written}
+
+    def _refusal(self, url: str) -> str | None:
+        return refusal(url, self.provider)
 
     # ── requests ──
     def _pace(self, host: str) -> None:
@@ -401,7 +441,7 @@ class _Reader:
                 rules = ""                                   # no robots.txt: allowed
             elif status == 200:
                 rules = body
-                (self.ctx.folder / f"{PROVIDER}-robots-{host}.txt").write_text(
+                (self.ctx.folder / f"{self.provider}-robots-{host}.txt").write_text(
                     body, encoding="utf-8")
             else:
                 self._refuse_host(host, "robots_unreachable" if status not in (401, 403, 429)
@@ -419,7 +459,7 @@ class _Reader:
 
     def _capture(self, url: str, body: str) -> dict:
         n = len(self.state["pages"]) + 1
-        html_name, text_name = f"{PROVIDER}-{n}.html", f"{PROVIDER}-{n}.txt"
+        html_name, text_name = f"{self.provider}-{n}.html", f"{self.provider}-{n}.txt"
         (self.ctx.folder / html_name).write_text(body, encoding="utf-8")
         text = plain_text(body)
         (self.ctx.folder / text_name).write_text(numbered(url, text), encoding="utf-8")
@@ -446,8 +486,8 @@ class _Reader:
             return None
         status, body, final = self._request(url)
         self.pages_read += 1
-        if status in (401, 403, 429) or (status == 200 and CHALLENGE.search(body[:20000])
-                                         and not job_posting(body)):
+        if status in (401, 403, 429) or (status == 200 and not job_posting(body)
+                                         and is_challenge_page(body)):
             self._refuse_host(host, "site_refused", f"{status} from {url}")
             self.summary["refused"].append({"url": url, "reason": "site_refused"})
             if not is_ats(host):
@@ -459,12 +499,15 @@ class _Reader:
         if status != 200:
             self.summary["unreadable"].append({"url": url, "status": status})
             return None
-        if host_of(final) != host and refusal(final):
-            self.summary["refused"].append({"url": final, "reason": refusal(final)})
+        if host_of(final) != host and self._refusal(final):
+            self.summary["refused"].append({"url": final, "reason": self._refusal(final)})
             return None
         if needs_browser(body):
             if self.renderer:
                 rendered_status, rendered = self._request(url, render=True)[:2]
+                if rendered_status is None:              # the browser did not open it
+                    self.summary["needs_browser"].append(url)
+                    return None
                 self.summary["rendered"] += 1
                 if rendered_status == 200 and rendered:
                     body = rendered
@@ -482,8 +525,8 @@ class _Reader:
         status, body, _ = self._request(url)
         self.pages_read += 1
         n = len(self.state["pages"]) + 1
-        (self.ctx.folder / f"{PROVIDER}-{n}.json").write_text(body, encoding="utf-8")
-        self.state["pages"][url] = {"json": f"{PROVIDER}-{n}.json"}
+        (self.ctx.folder / f"{self.provider}-{n}.json").write_text(body, encoding="utf-8")
+        self.state["pages"][url] = {"json": f"{self.provider}-{n}.json"}
         if status in (401, 403, 429):
             self._refuse_host(host_of(url), "site_refused", f"{status} from {url}")
             return None
@@ -550,7 +593,7 @@ class _Reader:
 
     def _draft(self, url: str, **fields: object) -> dict:
         draft = {
-            "provider": PROVIDER, "external_id": url, "url": url, "source_site": host_of(url),
+            "provider": self.provider, "external_id": url, "url": url, "source_site": host_of(url),
             "title": None, "company": None, "location": None, "country": None,
             "posted_at": None, "description": None, "seniority": None, "contract_type": None,
             "form_questions": [],
@@ -599,14 +642,14 @@ class _Reader:
                        and len([s for s in urllib.parse.urlsplit(link).path.split("/") if s]) >= 2]
         for link in candidates:
             other = host_of(link)
-            if other and other != host and not refusal(link):
+            if other and other != host and not self._refusal(link):
                 return link
         return None
 
     # ── links ──
     def _read_link(self, item: dict, depth: int = 0) -> None:
         url = item["url"]
-        why = refusal(url)
+        why = self._refusal(url)
         if why:
             self.summary["refused"].append({"url": url, "reason": why})
             return
@@ -617,6 +660,11 @@ class _Reader:
                 (self._lever if lever else self._ashby)(
                     urllib.parse.unquote(match.group("co")), match.group("id"))
                 return
+        workable = WORKABLE.match(url)
+        if workable and not item.get("lines"):
+            self._workable(url, workable.group("co"), workable.group("id"),
+                           bool(item.get("synonym")))
+            return
         if item.get("lines") or item.get("synonym"):
             self._from_capture(item)
             return
@@ -657,9 +705,10 @@ class _Reader:
         for link, label in links:
             if (label and common.title_matches(self.title, label) and link != url
                     and (host_of(link) == host_of(url) or is_ats(host_of(link)))
-                    and link not in matching and not refusal(link)):
+                    and link not in matching and not self._refusal(link)):
                 matching.append(link)
-        if len(matching) >= LISTING_LINKS or (matching and depth == 0 and len(text) < 3000):
+        if self.follow_listings and (len(matching) >= LISTING_LINKS or (
+                matching and depth == 0 and len(text) < 3000)):
             self.summary["candidate_links"].append({"page": url, "links": matching[:40]})
             return
         page = self.state["pages"][url]
@@ -755,6 +804,9 @@ class _Reader:
         data = self._api("https://api.ashbyhq.com/posting-api/job-board/"
                          f"{urllib.parse.quote(org)}?includeCompensation=true")
         jobs = (data or {}).get("jobs") if isinstance(data, dict) else None
+        if posting_id and isinstance(data, dict) and not any(
+                isinstance(job, dict) and job.get("id") == posting_id for job in jobs or []):
+            self.summary["gone"].append(f"https://jobs.ashbyhq.com/{org}/{posting_id}")
         for job in jobs or []:
             if not isinstance(job, dict) or not job.get("id"):
                 continue
@@ -782,7 +834,46 @@ class _Reader:
                 continue
             self._keep(draft, synonym=bool(posting_id))
 
+    def _workable(self, url: str, company: str, code: str, synonym: bool) -> None:
+        """One Workable posting, from the public data its own page loads."""
+        host = host_of(url)
+        data = None
+        if host not in self.state["refused_hosts"]:
+            data = self._api(f"https://{host}/api/v2/accounts/{company}/jobs/{code}")
+        if host in self.state["refused_hosts"]:
+            self.summary["refused"].append({"url": url, "reason": "site_refused"})
+        if not isinstance(data, dict) or not data.get("title"):
+            return
+        if str(data.get("state") or "published") != "published":
+            self.summary["closed"].append(url)
+            return
+        places = [p for p in data.get("locations") or [data.get("location")]
+                  if isinstance(p, dict) and not p.get("hidden")]
+        names = [", ".join(str(p[k]) for k in ("city", "country") if p.get(k)) for p in places]
+        location = "; ".join(dict.fromkeys(n for n in names if n)) or None
+        parts = [plain_text(str(data.get("description") or ""))]
+        for heading, key in (("Requirements", "requirements"), ("Benefits", "benefits")):
+            text = plain_text(str(data.get(key) or ""))
+            if text:
+                parts.append(f"{heading}\n{text}")       # the headings the page shows
+        salary = {"currency": data.get("salary_currency_iso_code"),
+                  "min": data.get("salary_from"), "max": data.get("salary_to"),
+                  "unit": data.get("salary_frequency")}
+        self._keep(self._draft(
+            url, title=_text(data.get("title")), company=company, location=location,
+            country=self._country(location, [str(p.get("countryCode") or "") for p in places]),
+            posted_at=_date(data.get("published")),
+            description="\n\n".join(p for p in parts if p),
+            contract_type={"full": "full-time", "part": "part-time",
+                           "contract": "contractor"}.get(str(data.get("type") or "")),
+            site_salary=salary if salary["min"] or salary["max"] else None,
+            site_workplace_type=data.get("workplace")), synonym=synonym)
+
     def run(self, items: list[dict]) -> dict:
+        self.read_links(items)
+        return self.finish()
+
+    def read_links(self, items: list[dict]) -> None:
         self.summary["links"] = len(items)
         try:
             for item in items:
@@ -792,8 +883,10 @@ class _Reader:
                 self._read_link(item)
         except common.Stop as stop:
             self.summary["stopped"] = {"reason": stop.reason, "detail": stop.detail}
+
+    def finish(self, key: str | None = None) -> dict:
         self.summary["suggest_provider"] = sorted(set(self.summary["suggest_provider"]))
         for host, info in self.state["refused_hosts"].items():
             self.summary["refused_hosts"].setdefault(host, info["reason"])
         return common.finish(self.paths, self.ctx, self.state, self.summary,
-                             list(self.drafts.values()), self.seen)
+                             list(self.drafts.values()), self.seen, key, now=self.clock())

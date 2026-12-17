@@ -442,3 +442,46 @@ def test_a_lever_synonym_is_read_again_from_the_api(workspace, run, web, tmp_pat
     (other,) = first["other_title"]
     summary = read(workspace, run, web, tmp_path, {"url": other["url"], "synonym": True})
     assert [d["title"] for d in drafts_of(summary)] == ["Ingeniero de Datos"]
+
+
+# ── Workable, and pages that only look like a security check ──────────────
+
+WORKABLE = "https://apply.workable.com/andes/j/ABC123DEF0"
+WORKABLE_API = "https://apply.workable.com/api/v2/accounts/andes/jobs/ABC123DEF0"
+
+
+def test_a_workable_posting_is_read_from_its_public_data(workspace, run, web, tmp_path):
+    web.pages[WORKABLE_API] = (200, json.dumps({
+        "title": "Data Engineer", "state": "published", "type": "full", "workplace": "remote",
+        "published": f"{TODAY.isoformat()}T00:00:00.000Z", "description": "<p>Texto.</p>",
+        "requirements": "<ul><li>SQL</li></ul>", "benefits": "<p>Seguro.</p>",
+        "locations": [{"country": "Mexico", "countryCode": "MX"},
+                      {"city": "Lima", "country": "Peru", "countryCode": "PE"}]}))
+    summary = read(workspace, run, web, tmp_path, WORKABLE)
+    draft = drafts_of(summary)[0]
+    assert draft["location"] == "Mexico; Lima, Peru" and draft["country"] == "PE"
+    assert draft["description"] == "Texto.\n\nRequirements\n- SQL\n\nBenefits\nSeguro."
+    assert draft["contract_type"] == "full-time" and summary["refused"] == []
+
+
+def test_a_closed_workable_posting_is_not_drafted(workspace, run, web, tmp_path):
+    web.pages[WORKABLE_API] = (200, json.dumps({"title": "Data Engineer", "state": "archived"}))
+    summary = read(workspace, run, web, tmp_path, WORKABLE)
+    assert summary["closed"] == [WORKABLE] and summary["new"] == 0
+
+
+def test_a_captcha_script_is_not_a_challenge():
+    script = "<script src='https://example.test/captcha.js'></script>"
+    assert not reader.is_challenge_page(
+        f"<title>Data Engineer - Andes</title>{script}<div id='app'></div>")
+    assert not reader.is_challenge_page(f"<title>Empleo</title>{script}{FILLER * 3}")
+    assert reader.is_challenge_page("<title>Just a moment...</title>")
+    assert reader.is_challenge_page("<title>Andes</title><p>Verify you are human</p>")
+    assert reader.is_challenge_page(f"<html>{script}</html>")
+
+
+def test_a_removed_ashby_posting_is_reported_as_gone(workspace, run, web, tmp_path):
+    web.pages["https://api.ashbyhq.com/posting-api/job-board/andes?includeCompensation=true"] = (
+        200, json.dumps({"jobs": []}))
+    link = "https://jobs.ashbyhq.com/andes/11111111-1111-1111-1111-111111111111"
+    assert read(workspace, run, web, tmp_path, link)["gone"] == [link]
