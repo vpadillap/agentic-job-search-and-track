@@ -262,9 +262,11 @@ def done_summary(provider: str, title: str) -> dict:
             "title_problem": None, "site_may_have_changed": False, "title_retries": 0}
 
 
-def lock(ctx: Context, label: str, now: float) -> Path:
+def lock(ctx: Context, label: str, now: float,
+         stale: float = STALE_LOCK_SECONDS) -> Path:
     """One reader call at a time per run: parallel calls would share the pacing state
-    and reach the site together. A lock older than any call can last is stale."""
+    and reach the site together. A lock older than any call can last is stale; a reader
+    that renews its lock at every request may give a shorter `stale`."""
     path = ctx.folder / f"{ctx.provider}.lock"
     for _ in range(2):
         try:
@@ -274,7 +276,7 @@ def lock(ctx: Context, label: str, now: float) -> Path:
                 started = float(path.read_text(encoding="utf-8") or 0)
             except (OSError, ValueError):
                 started = 0.0
-            if now - started < STALE_LOCK_SECONDS:
+            if now - started < stale:
                 raise JobTrackerError(
                     "reader_busy", f"Another {label} read is running for this run. Read the "
                     "titles one at a time, never in parallel; wait for it to finish.",
@@ -315,7 +317,7 @@ def finish(paths: Paths, ctx: Context, state: dict, summary: dict, drafts: list[
     summary.setdefault("title_problem", None)
     summary.setdefault("title_retries", 0)
     summary.setdefault("site_may_have_changed", False)
-    if not summary["stopped"]:
+    if not summary["stopped"] and not summary.get("more"):   # more: the title goes on
         _note_title(state, summary)
         if key is not None:
             progress(state, key)["done"] = True

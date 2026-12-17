@@ -146,6 +146,8 @@ For each provider id in `to_search`, in order:
    writes the records as drafts: read them, write only your reading of each
    one, and import with `jt postings import <run_id> <drafts> --readings
    <file>` as the provider file says. Never retype a captured description.
+   When a reader answers `more: true`, the title is not finished: import
+   what it wrote, then call it again for the same title.
    Some readers add **hints** to each draft (fields starting with `site_`,
    such as `site_work_mode` or `site_salary`): what the site itself states.
    Start your reading from them, check them against the title and the
