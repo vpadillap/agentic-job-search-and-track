@@ -5,6 +5,22 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-17 · add-provider-remoterocketship
+
+Added
+- Remote Rocketship as a job site: it collects remote jobs from companies' careers pages. The agent uses its public list to find the newest postings for your country and worldwide, and reads each one at the company's own page, so you get the original text and the direct link to apply. No account is needed. Its terms forbid automated access, so it may block your connection for a while.
+
+Changed
+- LinkedIn reads up to 100 results per title instead of 30. A title with many new postings takes longer (10 minutes or more).
+
+Fixed
+- Postings on Workable are read again: the agent took a normal page for a block. This also improves the web search of company sites.
+- A search that is cut off halfway no longer loses the company-site postings it had already read.
+
+Providers: remoterocketship
+Offers: none
+Action: turn it on in /setup or in the panel if you look for remote jobs.
+
 ## 2026-11-25 · download-file-names
 
 Changed

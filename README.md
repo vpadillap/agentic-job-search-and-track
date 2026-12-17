@@ -124,13 +124,14 @@ countries, and setup offers you the global ones plus those of your country.
 | Get on Board | global (mostly Latin America and remote) | Get on Board's free public API |
 | Bumeran Perú | local: PE | A headless browser session (no window, no account) |
 | Computrabajo | local: PE, MX, CO, CL, AR, EC; also salaries | Its search and posting pages over plain web requests, logged out; its salary pages through a headless browser session (no window, no account) |
+| Remote Rocketship | global (remote jobs only) | Its public list, in a headless browser session (no window, no account), only to find postings; each posting is then read at the company's own page |
 | Payscale | global; salaries only | A headless browser session (no window, no account) that reads its salary pages |
 | Talent.com | global; salaries only | A headless browser session (no window, no account) that reads its salary pages |
 | Web search (company sites) | global | The agent searches the open web for companies' own careers pages and remembers the companies it finds |
 
 Each site's file in [`providers/`](providers/) says exactly how it is read and
 what is never done there. Be aware of each site's terms of use: LinkedIn,
-Indeed, Glassdoor, and Bumeran forbid automated access, so they may limit or
+Indeed, Glassdoor, Bumeran, and Remote Rocketship forbid automated access, so they may limit or
 block your connection for a while (no account of yours is ever involved).
 Greenhouse's and Get on Board's APIs are public; Get on Board asks that its
 jobs be shown with their source and a link, which the panel does.
@@ -247,7 +248,7 @@ Todo lo personal se queda en tu computadora, en una sola carpeta que git ignora.
 
 ## Estado
 
-Todo funciona hoy: configuración, búsqueda en siete fuentes con filtro por ciudad
+Todo funciona hoy: configuración, búsqueda en nueve fuentes con filtro por ciudad
 (los distritos cuentan como parte de su ciudad, y cualquier oferta descartada
 se puede restaurar), puntaje y evidencia salarial, seguimiento de postulaciones, documentos y formularios,
 aprendizaje, temporadas, el panel con sus cuatro pestañas y la posibilidad de
@@ -330,13 +331,14 @@ países, y la configuración te ofrece los globales más los de tu país.
 | Get on Board | global (sobre todo Latinoamérica y remotos) | La API pública y gratuita de Get on Board |
 | Bumeran Perú | local: PE | Una sesión de navegador sin ventana ni cuenta |
 | Computrabajo | local: PE, MX, CO, CL, AR, EC; también salarios | Sus páginas de búsqueda y de avisos con peticiones web simples, sin sesión; sus páginas de salarios con una sesión de navegador sin ventana ni cuenta |
+| Remote Rocketship | global (solo empleos remotos) | Su lista pública, con una sesión de navegador sin ventana ni cuenta, solo para encontrar avisos; cada aviso se lee luego en la página de la propia empresa |
 | Payscale | global; solo salarios | Una sesión de navegador sin ventana ni cuenta que lee sus páginas de salarios |
 | Talent.com | global; solo salarios | Una sesión de navegador sin ventana ni cuenta que lee sus páginas de salarios |
 | Búsqueda web (sitios de empresas) | global | El agente busca en la web las páginas de empleo de las propias empresas y recuerda las empresas que encuentra |
 
 El archivo de cada portal en [`providers/`](providers/) dice exactamente cómo
 se lee y qué nunca se hace allí. Ten en cuenta las condiciones de uso:
-LinkedIn, Indeed, Glassdoor y Bumeran prohíben el acceso automatizado, así que
+LinkedIn, Indeed, Glassdoor, Bumeran y Remote Rocketship prohíben el acceso automatizado, así que
 pueden limitar o bloquear tu conexión por un tiempo (nunca se usa una cuenta
 tuya). Las API de Greenhouse y Get on Board son públicas; Get on Board pide
 mostrar sus avisos con su fuente y un enlace, y el panel lo hace.

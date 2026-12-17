@@ -176,12 +176,12 @@ def test_posting_age_window(days, expected):
     assert linkedin.window(days) == expected
 
 
-def test_paging_stops_at_three_pages(workspace, run, fake):
-    for start in (0, 10, 20, 30):
+def test_paging_stops_at_ten_pages(workspace, run, fake):
+    for start in range(0, 110, 10):
         fake.searches[(TITLE, start)] = page(*(card(1000 + start + i) for i in range(10)))
     summary = read(workspace, run, fake)
-    assert summary["pages"] == 3 and len(fake.search_requests()) == 3
-    assert summary["new"] == 30 and len(fake.posting_requests()) == 30
+    assert summary["pages"] == 10 and len(fake.search_requests()) == 10
+    assert summary["new"] == 100 and len(fake.posting_requests()) == 100
 
 
 def test_a_short_page_is_the_last(workspace, run, fake):

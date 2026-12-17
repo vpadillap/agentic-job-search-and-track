@@ -24,6 +24,7 @@ READERS = {"linkedin": "jobtracker.core.readers.linkedin",
            "greenhouse": "jobtracker.core.readers.greenhouse",
            "getonbrd": "jobtracker.core.readers.getonbrd",
            "computrabajo": "jobtracker.core.readers.computrabajo",
+           "remoterocketship": "jobtracker.core.readers.remoterocketship",
            "agentic-search": "jobtracker.core.readers.agentic_search"}
 SALARY_READERS = {"glassdoor": "jobtracker.core.readers.glassdoor:salary",
                   "indeed": "jobtracker.core.readers.salary_sources:indeed",
@@ -33,6 +34,7 @@ SALARY_READERS = {"glassdoor": "jobtracker.core.readers.glassdoor:salary",
 # Options a reader takes besides the title and location: CLI flag -> keyword argument.
 OPTIONS = {"glassdoor": {"search_url": "search_url_given"},
            "greenhouse": {"found": "found", "place_words": "place_words"},
+           "remoterocketship": {"found": "found"},
            "agentic-search": {"found": "found"}}
 
 
