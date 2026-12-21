@@ -222,10 +222,10 @@ company's own questions. Never open, fill, or submit an application form.
   the reader waits and sends the same request again: as long as the site's
   `Retry-After` header says when it sends one, otherwise 10–20 seconds, then
   20–40 seconds. At most 3 tries per request, never more than 2 minutes per
-  wait, at most 6 retries per run. If that does not clear it, Greenhouse cools
-  down for 15 minutes (30 the second time, longer when the site asks) and
-  the same run goes on after that; a third throttle in a run stops Greenhouse
-  for the run. There is no way to end a cool-down early.
+  wait, at most 6 retries per call. If that does not clear it, Greenhouse cools
+  down for 15 minutes (30 from the second time on, longer when the site asks)
+  and the same run goes on after that, as many times as needed: a throttle
+  never closes the site for the run. There is no way to end a cool-down early.
 - Waiting is the only answer to a block: never a proxy, a different IP, a
   changed or rotating user agent or headers, an account, cookies, or a fresh
   browser identity to get past it.

@@ -26,7 +26,8 @@ SKIP_REASONS = (
     "live_walk", "login_required", "missing_dependency", "invalid_file", "disabled", "error",
     "blocked", "not_searched", "other_country", "throttled",
 )
-COOLDOWN_MINUTES = (15, 30)   # the first and second cool-down of a provider in a run
+COOLDOWN_MINUTES = (15, 30)   # a provider's first cool-down in a run, and every later one
+OLD_CLOSURE = "throttled again after"   # how runs before 2026-12-21 closed a provider
 SITE_HOST = re.compile(r"(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}")
 QUESTION_KINDS = ("text", "long_text", "choice", "multi_choice", "number", "yes_no", "file")
 DUPLICATE_DAYS = 7   # publication dates this close make a same company+title a possible duplicate
@@ -394,8 +395,8 @@ def cooling_until(item: dict, now: float) -> str | None:
 def record_cooldown(conn: sqlite3.Connection, run_id: int, provider_id: str,
                     retry_after: float | None, detail: str, now: float) -> dict:
     """A throttle the retries did not clear: the provider waits before the next call of
-    this run. The k-th cool-down lasts COOLDOWN_MINUTES[k-1] (or longer when the site
-    asked); a throttle past the last one stops the provider for the run."""
+    this run: COOLDOWN_MINUTES the first time and every later time, or longer when the
+    site asked. However many there are, a throttle never closes the provider."""
     row = _run_row(conn, run_id)
     if row["status"] != "running":
         raise JobTrackerError("run_finished", f"Run {run_id} is already finished")
@@ -404,20 +405,28 @@ def record_cooldown(conn: sqlite3.Connection, run_id: int, provider_id: str,
     if item is None:
         raise JobTrackerError("not_found", f"'{provider_id}' is not a job provider of run {run_id}")
     count = int(item.get("cooldowns") or 0) + 1
-    if count > len(COOLDOWN_MINUTES):
-        item.update(status="failed", reason="blocked", detail=(
-            f"throttled again after {len(COOLDOWN_MINUTES)} cool-downs: {detail}"))
-        item.pop("cooldown_until", None)
-        result = {"reason": "blocked", "detail": item["detail"], "resume_after": None}
-    else:
-        seconds = max(float(retry_after or 0), COOLDOWN_MINUTES[count - 1] * 60)
-        until = _iso_at(now + seconds)
-        item.update(cooldowns=count, cooldown_until=until, cooldown_detail=detail)
-        result = {"reason": "throttled", "detail": detail, "resume_after": until,
-                  "minutes": round(seconds / 60)}
+    minutes = COOLDOWN_MINUTES[min(count, len(COOLDOWN_MINUTES)) - 1]
+    seconds = max(float(retry_after or 0), minutes * 60)
+    until = _iso_at(now + seconds)
+    item.update(cooldowns=count, cooldown_until=until, cooldown_detail=detail)
+    result = {"reason": "throttled", "detail": detail, "resume_after": until,
+              "minutes": round(seconds / 60), "cooldowns": count}
     _save_run_providers(conn, run_id, items)
     bump_changes(conn)
     return result
+
+
+def reopen_after_throttles(conn: sqlite3.Connection, run_id: int, provider_id: str) -> bool:
+    """Open again a provider that an earlier version closed for its throttles."""
+    items = _run_providers(_run_row(conn, run_id))
+    for item in items:
+        if item["id"] == provider_id and item["status"] == "failed" \
+                and str(item.get("detail") or "").startswith(OLD_CLOSURE):
+            item.update(status="pending", reason=None, detail=None)
+            _save_run_providers(conn, run_id, items)
+            bump_changes(conn)
+            return True
+    return False
 
 
 def _inherit_cooldowns(conn: sqlite3.Connection, run_providers: list[dict]) -> None:
@@ -447,6 +456,9 @@ def finish_run(conn: sqlite3.Connection, run_id: int) -> dict:
             item.update(status="failed", reason="throttled", detail=(
                 f"cooling down until {until} after a throttle: "
                 f"{item.get('cooldown_detail') or 'no detail'}"))
+        elif item["status"] == "pending" and item.get("cooldowns"):
+            item.update(status="failed", reason="throttled", detail=(
+                f"not finished after {item['cooldowns']} pauses the site asked for"))
         if item["status"] == "pending":
             item.update(status="skipped", reason="not_searched")
         if item["status"] != "disabled" and not row["is_demo"]:

@@ -236,7 +236,7 @@ _Stop = common.Stop
 
 def _check(status: int, where: str | None, url: str, retry_after: float | None = None) -> None:
     """The provider file's stop conditions for any answer that is not a page: a throttle
-    (429, 999, 503 with Retry-After) is waited out; anything else stops LinkedIn."""
+    (429, 999, 503 with Retry-After) is waited out; anything else ends the call."""
     if common.soft_status(status, retry_after):
         raise common.Throttle(f"{status} {url}", retry_after)
     if 300 <= status < 400:
@@ -412,6 +412,8 @@ def _read(paths: Paths, ctx: common.Context, title: str, location: str | None, f
     except common.TitleProblem as problem:
         common.title_problem(summary, problem)
     except _Stop as stop:
-        summary["stopped"] = common.stopped(stop)
+        # LinkedIn is never closed for the run: whatever stopped it (a throttle, a redirect
+        # to its sign-in page, the network), it pauses and the same run goes on later.
+        summary["stopped"] = common.stopped(_Stop("throttled", stop.detail, stop.retry_after))
     del state["open_call"]
     return common.finish(paths, ctx, state, summary, drafts, seen, key, now=clock())

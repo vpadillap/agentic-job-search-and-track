@@ -100,9 +100,8 @@ refuses a call while another one for the same run is still running
      the titles not done yet; a call before then is refused with
      `provider_cooling` and sends nothing. If the run is finished first,
      LinkedIn is recorded as failed with reason `throttled`.
-   - any other reason: stop LinkedIn for this run. The reader already
-     recorded it as failed and refuses further calls in this run; go on with
-     the next provider.
+     It does not matter how many times it has paused: LinkedIn is never
+     closed for the run. After each pause, call it again for the same title.
 
 If `title_problem` is set (`stopped` is empty), the reader ended only that
 title: a page was not what it expects, also when it loaded it once more.
@@ -232,10 +231,10 @@ apply link.
   the reader waits and sends the same request again: as long as the site's
   `Retry-After` header says when it sends one, otherwise 10–20 seconds, then
   20–40 seconds. At most 3 tries per request, never more than 2 minutes per
-  wait, at most 6 retries per run. If that does not clear it, LinkedIn cools
-  down for 15 minutes (30 the second time, longer when the site asks) and
-  the same run goes on after that; a third throttle in a run stops LinkedIn
-  for the run. There is no way to end a cool-down early.
+  wait, at most 6 retries per call. If that does not clear it, LinkedIn cools
+  down for 15 minutes (30 from the second time on, longer when the site asks)
+  and the same run goes on after that, as many times as needed: a throttle
+  never closes the site for the run. There is no way to end a cool-down early.
 - Waiting is the only answer to a block: never a proxy, a different IP, a
   changed or rotating user agent or headers, an account, cookies, or a fresh
   browser identity to get past it.
@@ -256,14 +255,13 @@ same run: a title already completed is not searched again, search pages
 already read are skipped, and postings already opened are not opened again
 (a posting whose request was throttled is opened then).
 
-**Hard blocks and errors.** The reader stops **all** LinkedIn work for the
-rest of the run, keeps what was already read, records LinkedIn as failed for
-the run, and refuses later calls in that run (`provider_stopped`) when:
+**Other stops.** These also pause LinkedIn (15 minutes, then 30), without
+retrying first, and never close it for the run; the detail says which it was:
 
 - any redirect (it is never followed; the detail names where it points,
   for example `authwall` or `login`), or a search page is a sign-in form
-  instead of results: reason `blocked`;
-- the network fails: reason `error`.
+  instead of results;
+- the network fails, or LinkedIn answers with an unexpected status.
 
 A search page with no cards and no sign-in form simply has no results for
 that title.

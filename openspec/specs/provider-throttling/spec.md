@@ -10,19 +10,19 @@ Every built-in reader SHALL treat HTTP 429, LinkedIn's 999, HTTP 503 with a
 `Retry-After` header, and a challenge page its provider file names as a soft
 block (a throttle). It SHALL treat HTTP 403, a block page its provider file
 names, a redirect to a sign-in or sign-up page, and a sign-in wall that does
-not close as a hard block, which stops the provider for the rest of the run
-as before.
+not close as a hard block, which stops the provider for the rest of the run,
+except for LinkedIn, which is never closed for a run (see `provider-linkedin`).
 
 #### Scenario: Throttle
 - **WHEN** a request is answered with HTTP 429
 - **THEN** the reader handles it as a soft block and does not record the provider as failed
 
 #### Scenario: Hard block
-- **WHEN** a request is answered with HTTP 403
+- **WHEN** a request to a site other than LinkedIn is answered with HTTP 403
 - **THEN** the provider is recorded as blocked for the run and later calls in that run are refused
 
 #### Scenario: 503 without Retry-After
-- **WHEN** a request is answered with HTTP 503 and no `Retry-After` header
+- **WHEN** a request to a site other than LinkedIn is answered with HTTP 503 and no `Retry-After` header
 - **THEN** the provider stops for the run with reason `error`
 
 ### Requirement: Waiting as the site asks
@@ -31,7 +31,7 @@ the `Retry-After` value when the answer has one (delta-seconds or an HTTP
 date), otherwise exponential backoff with jitter, and never less than the
 provider's minimum gap between requests. It SHALL make at most 3 attempts per
 request, wait at most 2 minutes before any one retry, and retry at most 6
-times per provider per run.
+times per call of the reader; each call starts with its own retries.
 
 #### Scenario: Retry-After honoured
 - **WHEN** a request is answered 429 with `Retry-After: 40` and the repeat succeeds
@@ -41,21 +41,20 @@ times per provider per run.
 - **WHEN** a request is answered 429 twice without `Retry-After` and then succeeds
 - **THEN** the waits before the second and third attempts are between 10 and 20 seconds and between 20 and 40 seconds
 
-#### Scenario: Run budget used up
-- **WHEN** six retries were already made for the provider in this run and a request is throttled again
+#### Scenario: Call budget used up
+- **WHEN** six retries were already made in this call and a request is throttled again
 - **THEN** the reader does not retry it and starts a cool-down
 
 ### Requirement: Cool-down resumes the same run
 When a request is still throttled after its attempts, the site asks for a
-wait longer than 2 minutes, or the run's retry budget is used up, the reader
+wait longer than 2 minutes, or the call's retry budget is used up, the reader
 SHALL end the call, keep what it read, record a cool-down on the run's
 provider entry, and report `stopped` with reason `throttled` and the time it
 may resume. The cool-down SHALL last at least 15 minutes the first time and
-30 minutes the second time in a run, or longer when `Retry-After` asks for
+30 minutes every later time in a run, or longer when `Retry-After` asks for
 it. A call before that time SHALL be refused without any request. The first
-call after it SHALL proceed in the same run. A throttle that would need a
-third cool-down in the same run SHALL stop the provider for the run with
-reason `blocked`. There SHALL be no way to end a cool-down early.
+call after it SHALL proceed in the same run. A throttle SHALL NOT close the
+provider for the run, however many cool-downs there were. There SHALL be no way to end a cool-down early.
 
 #### Scenario: Call during a cool-down
 - **WHEN** the reader is called for another title while the provider is cooling down
@@ -65,9 +64,9 @@ reason `blocked`. There SHALL be no way to end a cool-down early.
 - **WHEN** the reader is called after the cool-down's time has passed
 - **THEN** it reads the title in the same run
 
-#### Scenario: Third throttle
-- **WHEN** a provider that already cooled down twice in the run is throttled past its retries again
-- **THEN** it is recorded as blocked for the run and later calls are refused
+#### Scenario: Many throttles
+- **WHEN** a provider that already cooled down five times in the run is throttled past its retries again
+- **THEN** it cools down for 30 minutes and the first call after that proceeds in the same run
 
 #### Scenario: Run finished during a cool-down
 - **WHEN** the run is finished while a provider is still cooling down
