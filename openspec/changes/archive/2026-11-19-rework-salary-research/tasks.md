@@ -30,3 +30,10 @@
 
 - [x] 4.1 Real check in a temporary home: a run with two postings of the same role at different companies (market researched once), offers in the history from similar companies, the note in the panel
 - [x] 4.2 `ruff check .`, full `pytest`, privacy guard, `openspec validate rework-salary-research --strict`
+
+## 5. Correction (2026-12-21)
+
+- [x] 5.1 Study of Glassdoor's company salaries, logged out
+- [x] 5.2 Company reader: find the company, its titles in the country, one title's reports, evidence per experience band
+- [x] 5.3 Company first in the guide, `company_checked`, stricter market rules
+- [x] 5.4 Tests with fictional pages, provider file, specs, `CHANGELOG.md`

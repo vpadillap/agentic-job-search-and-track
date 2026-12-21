@@ -441,7 +441,9 @@ def cmd_providers_install(args: argparse.Namespace) -> dict:
 def cmd_providers_salary(args: argparse.Namespace) -> dict:
     from jobtracker.core import readers
 
-    return {"salary": readers.salary(args.provider, get_paths(), args.title, args.search_url)}
+    return {"salary": readers.salary(
+        args.provider, get_paths(), args.title, args.search_url, company=args.company,
+        employer=args.employer, job_url=args.job_url)}
 
 
 def cmd_postings_filter(args: argparse.Namespace) -> dict:
@@ -1022,6 +1024,12 @@ def build_parser() -> argparse.ArgumentParser:
         "posting's own title and its usual English equivalent")
     providers_salary.add_argument(
         "--search-url", help="a search address the user pasted, when the provider file says so")
+    providers_salary.add_argument(
+        "--company", help="read this company's reported salaries instead of the market's")
+    providers_salary.add_argument(
+        "--employer", type=int, help="the company's id on the site, from 'choose_company'")
+    providers_salary.add_argument(
+        "--job-url", help="one title's reports: a 'job_url' an earlier answer listed")
     providers_salary.set_defaults(run=cmd_providers_salary)
 
     run_parser = sub.add_parser("run", help="search runs")

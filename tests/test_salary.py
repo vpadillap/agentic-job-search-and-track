@@ -75,18 +75,40 @@ def test_two_comparable_sources_store_amount_range_and_confidence(postings, run_
     assert stored["status"] == "suggested"
     assert stored["amount"] == 14000
     assert (stored["range_min"], stored["range_max"]) == (12000, 16000)
-    assert stored["confidence"] == "medium"
+    assert stored["confidence"] == "low"        # the market alone
     assert stored["basis"] == "gross" and stored["period"] == "month"
     assert [e["url"] for e in stored["evidence"]] == [
         "https://example.test/salaries/1", "https://example.test/salaries/2"]
 
 
-def test_three_close_sources_give_high_confidence(postings, run_json):
+def test_the_market_alone_is_never_more_than_low_confidence(postings, run_json):
     posting = postings["A-100"]
     ids = add(run_json, posting, report(), report(url="https://example.test/s/2"),
               report(url="https://example.test/s/3"))
     _, out, _ = suggest(run_json, posting, ids, industry="Retail", company_size="1,000+")
-    assert out["salary"]["confidence"] == "high"
+    assert out["salary"]["confidence"] == "low"
+    assert "company itself" in out["salary"]["warnings"][0]
+
+
+def test_wide_market_ranges_do_not_make_a_suggestion(postings, run_json):
+    posting = postings["A-100"]
+    ids = add(run_json, posting, report(amount_min=6000, amount_max=14000),
+              report(url="https://example.test/s/2", amount_min=5000, amount_max=12000))
+    code, out, _ = suggest(run_json, posting, ids)
+    assert code == 1 and out["error"]["code"] == "insufficient_evidence"
+
+
+def test_a_page_with_every_level_only_supports(postings, run_json):
+    posting = postings["A-100"]
+    ids = add(run_json, posting, report(level="All levels"),
+              report(url="https://example.test/s/2", level="All levels"))
+    assert suggest(run_json, posting, ids)[0] == 1
+    own = add(run_json, posting, {**report(url="https://example.test/s/3"), "scope": "company"})
+    code, out, _ = suggest(run_json, posting, [*own, ids[0]])
+    assert code == 0, out
+    assert {i["kind"]: i["weight"] for i in out["salary"]["inputs"]} == {
+        "company": "main", "market": "supporting"}
+    assert out["salary"]["warnings"] == []
 
 
 @pytest.mark.parametrize("bad,reason", [

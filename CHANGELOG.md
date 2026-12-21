@@ -5,6 +5,18 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-21 · rework-salary-research (correction)
+
+Fixed
+- The salary research now starts with the posting's own company: on Glassdoor it opens the company, filters its salaries by your country, and reads what its people reported for that job, with their years of experience, city, and date. Until now it only searched the job title in the whole country, although it was meant to look at the company first.
+
+Changed
+- A suggestion that rests only on the market has low confidence. Wide ranges, and pages that mix junior and senior pay, no longer carry a suggestion.
+
+Providers: none
+Offers: none
+Action: ask the agent to research again the salaries of the postings you care about; the suggestions stored before did not look at the company.
+
 ## 2026-12-21 · remoterocketship-work-modes
 
 Fixed

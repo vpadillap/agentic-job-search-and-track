@@ -102,7 +102,7 @@ Sources can keep being added later the same way, including through
 | Indeed salaries (`pe.indeed.com/career/<title>/salaries`) | 200, data in the HTML and in structured data | average and typical range, sample ("50 salaries taken from Indeed postings"), country | market (role, country; no level) | The Spanish text says "S/ 61,698 por mes" while its structured data says per **year**: the reader must take the period from the structured data. Cheapest to read |
 | Computrabajo (`pe.computrabajo.com/salarios/<title>`) | 200, page without the figure | median per month and the number of salaries it is based on, filled in by JavaScript | market | Needs the browser (Scrapling, as Bumeran) |
 | Bumeran (`/salarios`) | 200, application shell | — | — | Needs the browser; not studied further |
-| Glassdoor | 403 by plain HTTP | company and role reports (already a salary reader with Scrapling) | company and market | Already integrated |
+| Glassdoor | 403 by plain HTTP | company and role reports (already a salary reader with Scrapling) | company and market | Only the market page was integrated; the company step was missing until 2026-12-21 (see "Correction") |
 | SalaryExpert | 403 (bot wall) | estimates by job and country | market (modelled, not reported) | Modelled figures; weak evidence |
 | Levels.fyi | 405 (bot wall) | tech compensation by company and level | company | Little coverage for Peru |
 | Payscale | 404 for Peru | — | — | No Peru page at the usual address |
@@ -162,3 +162,28 @@ range, a small sample, an old or missing update date).
   `jt companies profile` records a company's profile), `AGENTS.md` rule 3, the salary guide and `job-search` skill, the Search board's
   salary cell and detail (en/es), new provider files and readers after the
   study; tests.
+
+## Correction (2026-12-21)
+
+This change promised the same company first, but its study took Glassdoor's
+company reports as "already integrated" and only the page of a title in a
+whole country existed. In the owner's data, no stored evidence came from a
+company and none of the suggestions rested on one.
+
+Study (logged out, 11 pages, 20 seconds apart, no refusal):
+
+| Page | Result |
+|---|---|
+| Company search | Lists the companies with their id, reviews, and salaries; two may share a name |
+| Company salaries in a country (`/Salary/<company>-<country>-Salaries-EI_IE<id>…`) | Titles with number of reports, latest date, and percentiles, 10 per page; the next pages open too |
+| The same with `filter.jobTitleFTS=<word>` | Only titles with that word (333 titles became 10), but it misses some: a company with a "Semi Senior QA Automation" answered none for "QA". So the full list is read first and the filter only helps with long ones |
+| One title (`…-EJI_IE<id>…`) | Its reports one by one: pay, years of experience, city, date |
+
+The figures are shown blurred to visitors and come in the page's data; the
+owner approved reading them there, without an account. Many reports are old:
+in one title, 8 of the 10 shown were over 18 months.
+
+What changed: the company reader (`readers/glassdoor_company.py`,
+`--company`, `--employer`, `--job-url`), the company first in the salary
+guide, low confidence for the market alone, and no suggestion from wide or
+mixed-level market ranges.

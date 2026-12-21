@@ -133,3 +133,24 @@ answered for the posting's keys; the agent SHALL ask the ones that fit.
 #### Scenario: A job site whose search is off
 - **WHEN** a job site that is also a salary source has its job search turned off
 - **THEN** its salary pages are still listed and usable for salary research
+
+### Requirement: The company is looked up before the market
+For each posting the agent SHALL look up the salaries reported for the
+posting's own company before any market source, and the system SHALL say, when
+gathering data and when storing a suggestion, whether the company was looked
+up in its reuse period. A suggestion resting only on the market SHALL have low
+confidence and SHALL need two sources for the posting's level whose high end
+is at most twice the low end. Evidence that mixes every level SHALL only
+support other data.
+
+#### Scenario: Company not looked up
+- **WHEN** a suggestion is stored and the company was not looked up in the last 60 days
+- **THEN** the answer warns that the company must be looked up first
+
+#### Scenario: Only market data
+- **WHEN** a suggestion rests on three comparable market sources and nothing else
+- **THEN** its confidence is low
+
+#### Scenario: Wide ranges
+- **WHEN** the only sources are two market ranges from 6,000 to 14,000 and from 5,000 to 12,000
+- **THEN** the suggestion is refused

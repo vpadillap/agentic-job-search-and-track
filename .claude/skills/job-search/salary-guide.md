@@ -45,12 +45,19 @@ history items you will rely on when their `profile` is null.
 
 In this order, skipping every source listed in `checked`:
 
-1. **References for the same company** (for example Glassdoor's reports for
-   that company and role). Store them with `"scope": "company"`. When a source
+1. **The same company, always first.** When `lookup` says `company_checked:
+   false`, look the company up before any market source: Glassdoor lists the
+   salaries its people reported in this country, by job title and years of
+   experience (`providers/glassdoor.md`, "The company's own salaries"). Store
+   them with `"scope": "company"` and record the check, found or not. When a
+   source
    shows several reports, decide what is normal; you may set aside reports far
    from the rest and record why (step 5).
 2. **The market**: the same role family and level in the same country, at
-   comparable companies. Store with `"scope": "market"` (the default).
+   comparable companies. Store with `"scope": "market"` (the default). A page
+   whose title names no level gets `"level": "All levels"`, never the
+   posting's level: it can only support. A range whose high end is more than
+   twice its low end does not carry a suggestion either.
 
 **Salary sources are always available**: they are never switched on or off
 (a job site's switch is about searching its postings only). `jt salary lookup`
@@ -103,7 +110,11 @@ Weigh what you have:
   say when the comparison rests on few known attributes.
 - Offers the user received are strong evidence of what similar companies pay
   them; published salaries show what companies offer for the role.
-- The market fills what the user's own data does not cover.
+- The market only fills what the company and the user's own data do not
+  cover. When it is all there is, the suggestion has low confidence and the
+  note says "no data from this company".
+- A company figure resting on one or two reports is weak: say how many there
+  are and their date.
 
 A source counts only with the same country, level, currency, and basis, and
 no older than 18 months; the CLI says which ones fail and why.
@@ -151,7 +162,9 @@ one.
 - **The evidence rule**: at least one input. One is enough when it is a
   reference for the same company (`scope: company`) or from the user's
   history (`offer`, `published`). When every input is market evidence, at
-  least two comparable ones are needed. The CLI refuses otherwise.
+  least two comparable ones are needed, for the posting's level and without
+  wide ranges. The CLI refuses otherwise. When the answer has `warnings`
+  saying the company was not looked up, look it up and set it again.
 - `note`: one or two sentences, at most 300 characters, in the panel
   language: what the range rests on, how many sources of which kind, what was
   set aside. The user sees it next to the range.

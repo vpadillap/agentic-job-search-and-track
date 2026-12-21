@@ -10,7 +10,7 @@ dependencies: [scrapling]
 domains: [glassdoor.com, glassdoor.*]
 max_results_per_query: 150
 min_seconds_between_requests: 5
-last_verified: 2026-11-19
+last_verified: 2026-12-21
 ---
 
 # Glassdoor
@@ -184,10 +184,50 @@ site", "Sign in to apply", or any apply link.
 
 ## Salary data
 
-Glassdoor publishes salaries its users report, per title and country, on a
-salary page. Use it as **one** source of salary evidence; the two-source rule
-still applies (a second comparable source is needed before suggesting a
-figure).
+Glassdoor publishes the salaries its users report. **Start with the
+posting's own company**; the market page (every company of the country mixed)
+only supports, or fills in when the company has nothing.
+
+### The company's own salaries (first)
+
+1. **Titles.** `jt providers salary glassdoor --company "<company>" --title
+   "<word>"`. It finds the company, opens its salaries in the profile's
+   country, and lists the job titles its people reported: `titles`, each with
+   `reports`, `latest`, `base_pay`, and `job_url`. With more than 10 titles
+   (`titles_in_country`) it also filters them by `--title`: give the shortest
+   word that names the role ("QA", "Product Owner"), up to three variants
+   (`--title "QA" --title "Tester" --title "Calidad"`), tried until one has
+   titles; those come first, then the most reported. Read the whole list and
+   choose by meaning: no title equivalent to the posting's means the company
+   has no data for it.
+   - `choose_company`: several companies could be this one (or none has the
+     exact name). Pick the one that is clearly the posting's (same name, many
+     more `reviews`, a known parent such as "NTT DATA" for "NTT DATA Europe &
+     Latam") and call again with `--employer <id>`; it is remembered. **When
+     you cannot tell, do not guess**: record the company as checked without
+     data and say why in `detail`.
+   - No company in the posting ("Confidential", a recruiter): record it the
+     same way, without any call.
+2. **Reports.** Choose the title equivalent to the posting's (same role;
+   prefer the same level, then more reports, then the latest), and call `jt
+   providers salary glassdoor --company "<company>" --title "<that title>"
+   --job-url "<its job_url>"`. It returns `reports` one by one (pay,
+   `experience`, `city`, `date`), how many are `too_old` (18 months), and
+   `evidence_by_experience`: one draft per experience band.
+3. **Choose the band** that fits the posting's level and the years it asks
+   for: less than 1 and 1–3 years for a junior, 1–3 and 4–6 for a mid level,
+   4–6 and 7–9 for a senior, unless the posting states its years. Use "all
+   experience" only when no band fits, and say so. Add `basis` (gross),
+   `level` (the posting's), and `posting_id`, and store it with `jt salary
+   evidence add -` (it already has `"scope": "company"`). Read `warnings` ("only
+   1 report", "wide range") and repeat them in the note.
+4. Record the check: `{"source": "Glassdoor", "scope": "company", "found":
+   true|false, "detail": "…"}`. A company answers for 60 days.
+
+A visitor sees these figures blurred on the page; the reader takes them from
+the page's own data, without any account.
+
+### The market page (support)
 
 1. `jt providers salary glassdoor --title "<title>"` (the profile's country;
    `--search-url` as in "Countries"). Use the title closest to the posting's
@@ -207,7 +247,8 @@ figure).
    structured data, never from its text (the page's FAQ text names the wrong
    period).
 3. Add what only you can decide: `basis` (Glassdoor reports gross pay),
-   `level` (the seniority of the page's title), and `posting_id` or
+   `level` (the seniority **the page's title names**; `"All levels"` when it
+   names none, never the posting's level), and `posting_id` or
    `research`; check comparability (same country and level, similar work mode
    and industry); then store it with `jt salary evidence add -`.
 4. With `"data": false` and no `throttled`, record that Glassdoor had no
