@@ -124,6 +124,8 @@ def test_canonical_links_lose_tracking_and_fragment():
     ("ftp://andes.example/jobs", "not_a_web_page"),
     ("https://andes.example/login?next=/jobs", "sign_in_or_apply_page"),
     ("https://andes.example/jobs/7/apply", "sign_in_or_apply_page"),
+    ("https://andes.applytojob.com/apply/abc123/data-engineer", None),
+    ("https://andes.applytojob.com/apply", "sign_in_or_apply_page"),
     ("https://careers.andes.example/jobs/7", None),
 ])
 def test_links_refused_before_any_request(url, why):

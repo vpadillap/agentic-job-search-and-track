@@ -28,10 +28,14 @@ def job(n: int, url: str | None = "", days_ago=1, hires=None, **fields) -> dict:
             "roleDescription": "Rewritten text", **fields}
 
 
-def list_page(jobs: list[dict], places=("Peru", "Worldwide"), titles=(TITLE,)) -> str:
+def list_page(jobs: list[dict], places=("Peru", "Worldwide"), titles=(TITLE,),
+              modes=("remote", "hybrid")) -> str:
     data = {"props": {"pageProps": {
         "initialJobOpenings": jobs, "initialTotalJobCount": len(jobs),
-        "initialFilters": {"locationFilters": list(places), "jobTitleFilters": list(titles)}}}}
+        "initialFilters": {"locationFilters": list(places), "jobTitleFilters": list(titles),
+                           "showRemoteJobs": "remote" in modes,
+                           "showHybridJobs": "hybrid" in modes,
+                           "showOnsiteJobs": "onsite" in modes}}}}
     return f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script>'
 
 
@@ -117,10 +121,13 @@ def serve(web, jobs, **kwargs) -> None:
 # ── the list ──────────────────────────────────────────────────────────────
 
 def test_the_country_and_worldwide_are_searched_together():
-    assert reader.split_places("Peru") == ["Peru", "Worldwide"]
-    assert reader.split_places("worldwide; Peru;Chile") == ["Peru", "Chile", "Worldwide"]
-    assert reader.split_places(None) == ["Worldwide"]
-    url = reader.list_url("QA Engineer", ["Peru", "Worldwide"])
+    assert reader.split_places("Peru", ["remote"]) == ["Peru", "Worldwide"]
+    assert reader.split_places("worldwide; Peru;Chile", ["remote"]) == [
+        "Peru", "Chile", "Worldwide"]
+    assert reader.split_places(None, ["remote"]) == ["Worldwide"]
+    assert reader.split_places("Peru", ["hybrid"]) == ["Peru"]
+    url = reader.list_url("QA Engineer", ["Peru", "Worldwide"], ["remote"])
+    assert "show" not in url
     assert "jobTitle=QA+Engineer" in url and "locations=Peru%2CWorldwide" in url
     assert "keywords" not in url
 
@@ -149,7 +156,7 @@ def test_postings_outside_the_window_or_without_link_are_not_opened(workspace, r
 
 def test_a_full_list_also_loads_the_worldwide_one(workspace, run, web):
     serve(web, [job(n) for n in range(1, 21)])
-    serve(web, [job(20), job(50)], places=("Worldwide",))
+    serve(web, [job(20), job(50)], places=("Worldwide",), modes=("remote",))
     for n in (*range(1, 21), 50):
         web.pages[ORIGINAL.format(n)] = (200, original(n))
     summary = read(workspace, run, web)
@@ -310,3 +317,28 @@ def test_a_page_the_browser_could_not_open_is_reported(workspace, run, web):
                           renderer=lambda url: (None, ""), clock=web.clock, sleep=web.sleep)
     assert summary["needs_browser"] == [ORIGINAL.format(1)]
     assert summary["no_structured_data"] == []
+
+
+# ── work modes ────────────────────────────────────────────────────────────
+
+def test_the_work_modes_of_the_profile_are_asked_for(workspace, run, web):
+    serve(web, [job(1, locationType="hybrid", locationCity="Lima")])
+    web.pages[ORIGINAL.format(1)] = (200, original(1))
+    summary = read(workspace, run, web)       # the persona accepts remote and hybrid
+    assert summary["work_modes"] == ["remote", "hybrid"]
+    assert "showHybridJobs=true" in web.list_urls[0] and "Onsite" not in web.list_urls[0]
+    draft = drafts_of(summary)[0]
+    assert (draft["site_work_mode"], draft["site_city"]) == ("hybrid", "Lima")
+    assert draft["work_mode"] is None
+
+
+def test_addresses_without_remote_jobs():
+    url = reader.list_url("QA Engineer", ["Peru"], ["hybrid", "onsite"])
+    assert "showRemoteJobs=false" in url and "showOnsiteJobs=true" in url
+
+
+def test_a_dropped_work_mode_is_a_problem_not_a_result(workspace, run, web):
+    for _ in range(2):
+        serve(web, [job(1)], modes=("remote",))
+    summary = read(workspace, run, web)
+    assert summary["title_problem"]["kind"] == "work_mode_not_applied" and web.urls == []

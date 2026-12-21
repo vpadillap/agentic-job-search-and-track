@@ -54,6 +54,9 @@ TRACKING = re.compile(r"^(utm_.*|ref|refid|source|src|gh_src|gh_jid_src|lever-so
                       r"lever-origin|trk|trackingid|fbclid|gclid|mc_.*|_hs.*)$", re.I)
 NOT_PAGES = re.compile(r"/(log-?in|sign-?in|sign-?up|register|account|my-?account|apply|"
                        r"postular|postulacion|auth|oauth|session)(/|$|\?)", re.I)
+# JazzHR's posting pages live under /apply/<code>/<title>; the form is on the same page.
+JAZZHR = re.compile(r"^https?://[\w-]+\.applytojob\.com/apply/[A-Za-z0-9]+/[^/?#]+/?(?:[?#]|$)",
+                    re.I)
 CHALLENGE = re.compile(r"(cf-challenge|challenge-platform|captcha|verify you are human|"
                        r"are you a robot|attention required|verifica que eres humano|"
                        r"request unsuccessful\. incapsula)", re.I)
@@ -152,7 +155,7 @@ def refusal(url: str, provider: str = PROVIDER) -> str | None:
         return "not_a_web_page"
     if providers.owner_of(parts.hostname, besides=provider):
         return "provider_domain"
-    if NOT_PAGES.search(parts.path):
+    if NOT_PAGES.search(parts.path) and not JAZZHR.match(url):
         return "sign_in_or_apply_page"
     return None
 
