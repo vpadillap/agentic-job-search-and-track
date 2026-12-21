@@ -5,6 +5,15 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-21 · slow-linkedin-pace
+
+Changed
+- LinkedIn is read more slowly: 12 seconds between requests instead of 5, because it was asking the agent to slow down after a few postings. Each title takes longer, with fewer pauses expected.
+
+Providers: none
+Offers: none
+Action: none
+
 ## 2026-12-17 · deepen-linkedin-paging
 
 Changed

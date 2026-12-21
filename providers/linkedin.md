@@ -9,7 +9,7 @@ live_walk: false
 dependencies: []
 domains: [linkedin.com]
 max_results_per_query: 100
-min_seconds_between_requests: 5
+min_seconds_between_requests: 12
 last_verified: 2026-11-17
 ---
 
@@ -147,7 +147,7 @@ of this yourself.
   same title goes on from the next page. A call that was cut off (closed
   terminal, time limit) left no drafts: the next one reads its pages again. It
   is refused with `reader_busy` for up to 5 minutes after the cut.
-- At least `min_seconds_between_requests` (5) between any two requests,
+- At least `min_seconds_between_requests` (12) between any two requests,
   also between one call and the next.
 - One posting page per job id per run, never for a posting stored by an
   earlier run, never for a posting outside the window.
@@ -223,7 +223,8 @@ apply link.
   access that LinkedIn does not permit. The realistic consequence is that
   LinkedIn throttles or blocks requests from the user's IP address for a
   while. Tell the user this before they turn LinkedIn on.
-- At least 5 seconds between requests; at most 10 search pages per title and
+- At least 12 seconds between requests (5 until 2026-12-21: LinkedIn then
+  throttled 7 times in 18 requests); at most 10 search pages per title and
   one posting page per job id per run; postings stored by an earlier run are
   not opened again.
 - Read-only: never apply, save, follow, message, or sign in.

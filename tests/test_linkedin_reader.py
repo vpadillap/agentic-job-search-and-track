@@ -198,13 +198,13 @@ def test_a_long_title_takes_several_calls(workspace, run, fake):
     first = read(workspace, run, fake)
     assert first["more"] and first["stopped"] is None and not first["cap_reached"]
     # The page being read is finished: past the time limit by one page at most.
-    assert linkedin.CALL_SECONDS <= fake.now - began < linkedin.CALL_SECONDS + 60
+    assert linkedin.CALL_SECONDS <= fake.now - began < linkedin.CALL_SECONDS + 140
     assert first["new"] == first["pages"] * 10 == len(drafts_of(first))
     second = read(workspace, run, fake)
     assert not second["more"] and first["new"] + second["new"] == 50
     assert first["drafts_path"] != second["drafts_path"]
     gaps = [b - a for a, b in zip(fake.times, fake.times[1:], strict=False)]
-    assert min(gaps) >= 5
+    assert min(gaps) >= 12
 
 
 def test_a_short_title_ends_in_one_call(workspace, run, fake):
@@ -282,7 +282,7 @@ def test_pacing_holds_within_and_across_calls(workspace, run, fake):
     read(workspace, run, fake)
     read(workspace, run, fake, title="Data Engineer")
     gaps = [b - a for a, b in zip(fake.times, fake.times[1:], strict=False)]
-    assert len(fake.times) == 5 and all(gap >= 5 for gap in gaps), gaps
+    assert len(fake.times) == 5 and all(gap >= 12 for gap in gaps), gaps
 
 
 def test_a_job_id_is_opened_once_per_run(workspace, run, fake):

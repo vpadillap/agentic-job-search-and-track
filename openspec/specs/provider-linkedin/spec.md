@@ -46,7 +46,7 @@ LinkedIn ignores them for visitors; they are read from each posting instead.
 - **THEN** each LinkedIn search requests the past week, and postings published more than 3 days ago are not stored
 
 ### Requirement: Pacing and stop conditions
-The provider SHALL wait at least 5 seconds between LinkedIn requests,
+The provider SHALL wait at least 12 seconds between LinkedIn requests,
 including between separate calls of the reader in the same run, SHALL read at
 most 10 result pages per target title, fewer when a page has fewer than 10
 postings or none, and SHALL open a posting's page at most
@@ -97,7 +97,7 @@ site may have changed.
 
 #### Scenario: Pacing across calls
 - **WHEN** the reader is called for the next title right after the previous call ended
-- **THEN** its first request is sent at least 5 seconds after the last request of the previous call
+- **THEN** its first request is sent at least 12 seconds after the last request of the previous call
 
 #### Scenario: Titles with no results
 - **WHEN** three titles in a row have no results
