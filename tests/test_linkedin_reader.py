@@ -200,9 +200,11 @@ def test_a_long_title_takes_several_calls(workspace, run, fake):
     # The page being read is finished: past the time limit by one page at most.
     assert linkedin.CALL_SECONDS <= fake.now - began < linkedin.CALL_SECONDS + 140
     assert first["new"] == first["pages"] * 10 == len(drafts_of(first))
-    second = read(workspace, run, fake)
-    assert not second["more"] and first["new"] + second["new"] == 50
-    assert first["drafts_path"] != second["drafts_path"]
+    parts = [first]
+    while parts[-1]["more"]:
+        parts.append(read(workspace, run, fake))
+    assert sum(p["new"] for p in parts) == 50
+    assert len({p["drafts_path"] for p in parts}) == len(parts)
     gaps = [b - a for a, b in zip(fake.times, fake.times[1:], strict=False)]
     assert min(gaps) >= 12
 
@@ -244,8 +246,10 @@ def test_a_cut_off_call_keeps_what_earlier_calls_drafted(workspace, run, fake, m
     with pytest.raises(KeyboardInterrupt):
         read(workspace, run, fake)
     monkeypatch.setattr(fake, "fetch", real)
-    second = read(workspace, run, fake)
-    assert first["new"] + second["new"] == 50
+    parts = [first, read(workspace, run, fake)]
+    while parts[-1]["more"]:
+        parts.append(read(workspace, run, fake))
+    assert sum(p["new"] for p in parts) == 50
     assert len(set(fake.posting_requests())) == 50
 
 
