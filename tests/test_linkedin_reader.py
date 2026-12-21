@@ -323,24 +323,19 @@ def test_a_posting_stored_by_an_earlier_run_is_not_opened_again(workspace, run, 
 
 # ── stop conditions ───────────────────────────────────────────────────────
 
-def test_a_redirect_blocks_linkedin_for_the_run(workspace, run, fake):
-    fake.searches[(TITLE, 0)] = (302, b"", "https://www.linkedin.com/authwall?trk=x")
+@pytest.mark.parametrize("answer,detail", [
+    ((302, b"", "https://www.linkedin.com/authwall?trk=x"), "authwall"),
+    ((200, (FIXTURES / "signin.html").read_bytes(), None), "sign-in"),
+    ((500, b"", None), "500"),
+])
+def test_a_block_pauses_linkedin_and_never_closes_it(workspace, run, fake, answer, detail):
+    fake.searches[(TITLE, 0)] = [answer, page(card(1))]
     summary = read(workspace, run, fake)
-    assert summary["stopped"]["reason"] == "blocked" and "authwall" in summary["stopped"][
-        "detail"]
-    assert len(fake.requests) == 1                                  # a hard block: no retry
-    provider = run_provider(workspace, run["run_id"])
-    assert (provider["status"], provider["reason"]) == ("failed", "blocked")
-    before = len(fake.requests)
-    with pytest.raises(JobTrackerError) as refused:
-        read(workspace, run, fake, title="Data Engineer")
-    assert refused.value.code == "provider_stopped" and len(fake.requests) == before
-
-
-def test_sign_in_page_instead_of_results_is_a_block(workspace, run, fake):
-    fake.searches[(TITLE, 0)] = (200, (FIXTURES / "signin.html").read_bytes(), None)
-    summary = read(workspace, run, fake)
-    assert summary["stopped"]["reason"] == "blocked"
+    assert summary["stopped"]["reason"] == "throttled" and detail in summary["stopped"]["detail"]
+    assert len(fake.requests) == 1                                  # no retry, not followed
+    assert run_provider(workspace, run["run_id"])["status"] == "pending"
+    fake.now += 15 * 60
+    assert read(workspace, run, fake)["new"] == 1
 
 
 # ── soft blocks: retries and cool-downs (provider-throttling) ────────────
@@ -407,22 +402,21 @@ def test_the_same_run_resumes_after_the_cool_down(workspace, run, fake):
     assert third["already_done"] is True and third["requests"] == 0
 
 
-def test_a_third_throttle_stops_the_provider(workspace, run, fake):
-    fake.searches[(TITLE, 0)] = (429, b"", None, "1")
-    for _ in range(2):
-        assert read(workspace, run, fake)["stopped"]["reason"] == "throttled"
-        fake.now += 31 * 60
+def test_no_number_of_throttles_closes_the_provider(workspace, run, fake):
+    fake.searches[(TITLE, 0)] = [*[THROTTLED] * 18, page(card(1))]
+    minutes = []
+    for _ in range(6):                                  # three attempts in every call
+        stop = read(workspace, run, fake)["stopped"]
+        assert stop["reason"] == "throttled"
+        minutes.append(stop["minutes"])
+        fake.now += stop["minutes"] * 60
+    assert minutes == [15, 30, 30, 30, 30, 30] and len(fake.requests) == 18
+    assert run_provider(workspace, run["run_id"])["status"] == "pending"
     summary = read(workspace, run, fake)
-    assert summary["stopped"]["reason"] == "blocked"
-    assert "after 2 cool-downs" in summary["stopped"]["detail"]
-    provider = run_provider(workspace, run["run_id"])
-    assert (provider["status"], provider["reason"]) == ("failed", "blocked")
-    with pytest.raises(JobTrackerError) as refused:
-        read(workspace, run, fake)
-    assert refused.value.code == "provider_stopped"
+    assert summary["stopped"] is None and summary["new"] == 1
 
 
-def test_the_run_retry_budget(workspace, run, fake):
+def test_every_call_has_its_own_retries(workspace, run, fake):
     cards = [card(950 + n) for n in range(4)]
     fake.searches[(TITLE, 0)] = page(*cards)
     for n in range(4):
@@ -430,6 +424,29 @@ def test_the_run_retry_budget(workspace, run, fake):
     summary = read(workspace, run, fake)
     assert summary["stopped"]["reason"] == "throttled"           # the 7th retry is refused
     assert len(drafts_of(summary)) == 3
+    fake.now += 15 * 60
+    second = read(workspace, run, fake)                 # one more 429, and it is waited out
+    assert second["stopped"] is None and len(drafts_of(second)) == 1
+
+
+def test_a_provider_closed_by_the_old_rule_is_opened_again(workspace, run, fake):
+    with db.session(workspace) as conn:
+        search.record_provider(conn, run["run_id"], "linkedin", "failed", "blocked",
+                               "throttled again after 2 cool-downs: 429 on a posting")
+    fake.searches[(TITLE, 0)] = page(card(1))
+    assert read(workspace, run, fake)["new"] == 1
+    assert run_provider(workspace, run["run_id"])["status"] == "pending"
+
+
+def test_finishing_after_the_pauses_says_it_was_not_finished(workspace, run, fake, cli,
+                                                             monkeypatch):
+    fake.searches[(TITLE, 0)] = THROTTLED
+    read(workspace, run, fake)
+    monkeypatch.setattr(search, "cooling_until", lambda item, now: None)     # it has passed
+    cli("run", "finish", str(run["run_id"]))
+    provider = run_provider(workspace, run["run_id"])
+    assert (provider["status"], provider["reason"]) == ("failed", "throttled")
+    assert "not finished" in provider["detail"]
 
 
 def test_finishing_a_run_during_a_cool_down(workspace, run, fake, cli):
@@ -458,7 +475,7 @@ def test_a_hard_block_keeps_what_was_read(workspace, run, fake):
     fake.searches[(TITLE, 0)] = page(card(401), card(402), card(403))
     fake.postings["402"] = (302, b"", "https://www.linkedin.com/login")
     summary = read(workspace, run, fake)
-    assert summary["stopped"]["reason"] == "blocked"
+    assert summary["stopped"]["reason"] == "throttled"
     assert [d["external_id"] for d in drafts_of(summary)] == ["401"]
     assert len(fake.posting_requests()) == 2                       # 403 never requested
 
@@ -535,13 +552,14 @@ def test_a_removed_posting_is_listed_not_imported(workspace, run, fake):
     assert [d["external_id"] for d in drafts_of(summary)] == ["602"]
 
 
-def test_a_network_error_stops_with_an_error(workspace, run, fake):
+def test_a_network_error_pauses_linkedin(workspace, run, fake):
     def broken(url):
         raise OSError("connection reset")
 
     summary = linkedin.read(workspace, run["run_id"], TITLE, None, fetch=broken,
                             clock=fake.clock, sleep=fake.sleep)
-    assert summary["stopped"]["reason"] == "error"
+    assert summary["stopped"]["reason"] == "throttled"
+    assert "network error" in summary["stopped"]["detail"]
 
 
 def test_a_site_without_a_reader_is_refused(workspace, run, cli):

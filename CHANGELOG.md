@@ -5,6 +5,17 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-21 · never-close-on-throttle
+
+Fixed
+- LinkedIn is never closed for the whole search again. When it asks to slow down, sends the agent to its sign-in page, or the connection fails, it pauses (15 minutes, then 30 each time) and the same search goes on where it was, as many times as needed.
+- Each call to a site has its own retries. Before, the retries of the first call were spent for the whole search, so after a pause a single warning was enough to pause again.
+- The other sites are not closed either for asking to slow down, however many times they do.
+
+Providers: none
+Offers: none
+Action: a search still open in which LinkedIn was closed can go on: ask the agent to continue it.
+
 ## 2026-12-21 · rework-salary-research (correction)
 
 Fixed

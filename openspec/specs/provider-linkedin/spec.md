@@ -53,14 +53,13 @@ postings or none, and SHALL open a posting's page at most
 once per job id per run, only for postings published inside the run's window
 and not already stored by an earlier run. A throttling response (HTTP 429 or
 999) SHALL be handled by the provider-throttling policy: waiting and repeating
-the request, then a cool-down after which the same run resumes. It SHALL stop
-all LinkedIn requests for the rest of the run on a redirect (never followed)
-or a sign-in page instead of results, and record the provider as blocked with
-what happened. Postings already imported in that run are kept, and any later
-call of the reader in that run SHALL be refused. A call of the reader SHALL
+the request, then a cool-down after which the same run resumes. LinkedIn
+SHALL NOT be closed for a run: a redirect (never followed), a sign-in page
+instead of results, an unexpected status, or a network failure SHALL end the
+call with the same cool-down, saying what happened, after which the same run
+resumes. Postings already read are kept. A call of the reader SHALL
 also be refused, without sending any request, while another call for the same
-run is still running. It SHALL also stop, with reason `error`, when the
-network fails. A search page with no results SHALL mean no postings for that
+run is still running. A search page with no results SHALL mean no postings for that
 title and nothing else. A search page with job ids but no readable cards SHALL
 be loaded once more after the pacing wait; if it is still unreadable, or if
 two postings in a row in a title have no description, that is a title problem:
@@ -81,11 +80,11 @@ site may have changed.
 
 #### Scenario: Login redirect
 - **WHEN** a request is redirected to a login or sign-up page
-- **THEN** the provider stops and is recorded as blocked, without following the redirect
+- **THEN** LinkedIn cools down without following the redirect, and the same run goes on after that
 
-#### Scenario: Calling again after a block
-- **WHEN** the reader is called for another title in a run where LinkedIn was blocked
-- **THEN** it sends no request and answers that LinkedIn is stopped for this run
+#### Scenario: Calling again after many pauses
+- **WHEN** the reader is called after the fifth cool-down of the run has ended
+- **THEN** it goes on with the title where it was
 
 #### Scenario: Posting already stored
 - **WHEN** the guest search lists a posting that an earlier run already stored
@@ -117,7 +116,7 @@ site may have changed.
 
 #### Scenario: Network failure
 - **WHEN** a LinkedIn request fails at the network level
-- **THEN** LinkedIn stops for the run with reason `error`, as before
+- **THEN** LinkedIn cools down and the same run goes on after that
 
 #### Scenario: Paging to the last page
 - **WHEN** a title's search inside the window has 47 postings

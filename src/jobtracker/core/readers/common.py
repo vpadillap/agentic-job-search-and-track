@@ -27,7 +27,7 @@ STALE_LOCK_SECONDS = 30 * 60   # longer than any call: requests with pacing and 
 SOFT_STATUSES = (429, 999)     # throttles; 503 is one only with a Retry-After header
 ATTEMPTS = 3                   # tries of one request, the first included
 MAX_WAIT = 120.0               # longest wait inside a call; a longer one is a cool-down
-RUN_RETRIES = 6                # retries per provider per run
+CALL_RETRIES = 6               # retries per call of a reader; each call starts anew
 BACKOFF_BASE = 20.0            # seconds before the first retry (before jitter)
 THROTTLE_LOG = 20              # throttles kept in the state file for the audit
 CHALLENGE_TITLES = ("just a moment", "un momento", "security | glassdoor", "security check",
@@ -91,7 +91,7 @@ def attempt(request: Callable[[], T], state: dict, *, min_seconds: float,
             rand: Callable[[], float] = random.random) -> T:
     """Run one request (with its checks), repeating it after a soft block: after the
     site's Retry-After, else after a backoff; never sooner than `min_seconds`. When the
-    attempts or the run's retries are used up, or the site asks for more than MAX_WAIT,
+    attempts or the call's retries are used up, or the site asks for more than MAX_WAIT,
     raise Stop("throttled") so that the caller ends the call with a cool-down."""
     state.setdefault("retries", 0)
     for number in range(1, ATTEMPTS + 1):
@@ -104,7 +104,7 @@ def attempt(request: Callable[[], T], state: dict, *, min_seconds: float,
             del log[:-THROTTLE_LOG]
             wait = throttle.retry_after if throttle.retry_after is not None \
                 else backoff(number, rand)
-            if number == ATTEMPTS or state["retries"] >= RUN_RETRIES or wait > MAX_WAIT:
+            if number == ATTEMPTS or state["retries"] >= CALL_RETRIES or wait > MAX_WAIT:
                 raise Stop("throttled", throttle.detail, throttle.retry_after) from None
             state["retries"] += 1
             sleep(max(wait, float(min_seconds)))
@@ -180,6 +180,9 @@ class Context:
 
 def context(conn, paths: Paths, run_id: int, provider: str, label: str,
             now: float | None = None) -> Context:
+    if conn.execute("SELECT 1 FROM search_runs WHERE id = ? AND status = 'running'",
+                    (run_id,)).fetchone():
+        search.reopen_after_throttles(conn, run_id, provider)
     run = conn.execute("SELECT * FROM search_runs WHERE id = ?", (run_id,)).fetchone()
     if run is None:
         raise JobTrackerError("not_found", f"There is no search run {run_id}")
@@ -327,6 +330,7 @@ def finish(paths: Paths, ctx: Context, state: dict, summary: dict, drafts: list[
                                        encoding="utf-8")
         state["drafts"].append(name)
         summary["drafts_path"] = str(ctx.folder / name)
+    state["retries"] = 0           # the next call has its own
     save_state(ctx, state)
     summary["new"] = len(drafts)
     summary["already_seen"] = len(seen)

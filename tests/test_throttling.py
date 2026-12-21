@@ -103,7 +103,7 @@ def test_a_long_retry_after_is_a_cool_down_at_once():
 
 def test_the_run_budget():
     with pytest.raises(common.Stop):
-        run(requests(common.Throttle("429"), "page"), state={"retries": common.RUN_RETRIES})
+        run(requests(common.Throttle("429"), "page"), state={"retries": common.CALL_RETRIES})
 
 
 def test_the_throttle_log_is_bounded():
