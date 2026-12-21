@@ -5,6 +5,16 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-21 · remoterocketship-work-modes
+
+Fixed
+- Remote Rocketship also brings hybrid and onsite jobs when your profile accepts them. Before, it only looked for remote ones.
+- Postings on JazzHR (`applytojob.com`) are read again: their address was taken for an application form. This also improves the web search of company sites.
+
+Providers: none
+Offers: none
+Action: none
+
 ## 2026-12-21 · slow-linkedin-pace
 
 Changed

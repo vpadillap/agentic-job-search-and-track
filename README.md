@@ -124,7 +124,7 @@ countries, and setup offers you the global ones plus those of your country.
 | Get on Board | global (mostly Latin America and remote) | Get on Board's free public API |
 | Bumeran Perú | local: PE | A headless browser session (no window, no account) |
 | Computrabajo | local: PE, MX, CO, CL, AR, EC; also salaries | Its search and posting pages over plain web requests, logged out; its salary pages through a headless browser session (no window, no account) |
-| Remote Rocketship | global (remote jobs only) | Its public list, in a headless browser session (no window, no account), only to find postings; each posting is then read at the company's own page |
+| Remote Rocketship | global (mostly remote jobs) | Its public list, in a headless browser session (no window, no account), only to find postings; each posting is then read at the company's own page |
 | Payscale | global; salaries only | A headless browser session (no window, no account) that reads its salary pages |
 | Talent.com | global; salaries only | A headless browser session (no window, no account) that reads its salary pages |
 | Web search (company sites) | global | The agent searches the open web for companies' own careers pages and remembers the companies it finds |
@@ -331,7 +331,7 @@ países, y la configuración te ofrece los globales más los de tu país.
 | Get on Board | global (sobre todo Latinoamérica y remotos) | La API pública y gratuita de Get on Board |
 | Bumeran Perú | local: PE | Una sesión de navegador sin ventana ni cuenta |
 | Computrabajo | local: PE, MX, CO, CL, AR, EC; también salarios | Sus páginas de búsqueda y de avisos con peticiones web simples, sin sesión; sus páginas de salarios con una sesión de navegador sin ventana ni cuenta |
-| Remote Rocketship | global (solo empleos remotos) | Su lista pública, con una sesión de navegador sin ventana ni cuenta, solo para encontrar avisos; cada aviso se lee luego en la página de la propia empresa |
+| Remote Rocketship | global (sobre todo empleos remotos) | Su lista pública, con una sesión de navegador sin ventana ni cuenta, solo para encontrar avisos; cada aviso se lee luego en la página de la propia empresa |
 | Payscale | global; solo salarios | Una sesión de navegador sin ventana ni cuenta que lee sus páginas de salarios |
 | Talent.com | global; solo salarios | Una sesión de navegador sin ventana ni cuenta que lee sus páginas de salarios |
 | Búsqueda web (sitios de empresas) | global | El agente busca en la web las páginas de empleo de las propias empresas y recuerda las empresas que encuentra |
