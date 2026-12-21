@@ -868,78 +868,135 @@ def _titles(titles: str | list[str] | None) -> list[str]:
     return found
 
 
+class SalaryRefused(Exception):
+    """A salary page was refused after waiting: `result` is the answer to give."""
+
+    def __init__(self, result: dict, detail: str) -> None:
+        super().__init__(detail)
+        self.result, self.detail = result, detail
+
+
+class SalaryPages:
+    """Glassdoor's salary pages for the profile's country: paced across calls, a throttle
+    waited out as for searches (common.attempt), and a cool-down, kept across calls, after a
+    refusal that remains. The browser session starts with the first page."""
+
+    def __init__(self, paths: Paths, search_url_given: str | None, fetcher: FetcherFactory,
+                 clock: Callable[[], float], sleep: Callable[[float], None],
+                 rand: Callable[[], float]) -> None:
+        self.paths, self.fetcher = paths, fetcher
+        self.clock, self.sleep, self.rand = clock, sleep, rand
+        with db.session(paths) as conn:
+            active = profile_service.get_active(conn) or {}
+        self.code = str(active.get("country") or "").upper() or None
+        self.country = resolve_country(paths, self.code, search_url_given)
+        self.state = {"last_request_at": 0.0, "cooldown_until": None, "throttles": 0,
+                      "last_detail": None, **(_settings(paths).get("salary") or {})}
+        self.retries: dict = {"retries": 0}
+        self.session: Fetcher | None = None
+
+    def _save(self) -> None:
+        data = _settings(self.paths)
+        data["salary"] = self.state
+        _write_settings(self.paths, data)
+
+    def remember_employer(self, key: str, employer: int, name: str) -> None:
+        data = _settings(self.paths)
+        data.setdefault("employers", {})[key] = {"employer": employer, "name": name}
+        _write_settings(self.paths, data)
+
+    def cooling(self, url: str) -> dict | None:
+        """The answer while a cool-down lasts; None when pages may be opened."""
+        if self.state["cooldown_until"] and self.clock() < self.state["cooldown_until"]:
+            return _throttled(self.state, self.clock(), url)
+        return None
+
+    def _once(self, url: str) -> tuple[int | None, str]:
+        state = self.state
+        wait = state["last_request_at"] + SALARY_MIN_SECONDS - self.clock()
+        if state["last_request_at"] and wait > 0:
+            self.sleep(wait)
+        assert self.session is not None
+        try:
+            status, page_title, html = self.session.page(url)
+        finally:
+            state["last_request_at"] = self.clock()
+            self._save()
+        asked = common.parse_retry_after(
+            _header(getattr(self.session, "last_headers", None) or {}, "retry-after"),
+            self.clock())
+        _blocked(status, page_title, url, asked)
+        return status, html
+
+    def load(self, url: str) -> tuple[int | None, str]:
+        """One page: (HTTP status, HTML). SalaryRefused when it stays refused."""
+        if self.session is None:
+            self.session = self.fetcher(LOCALES.get(self.code or "", "en-US"),
+                                        float(SALARY_MIN_SECONDS))
+        state = self.state
+        try:
+            answer = common.attempt(lambda: self._once(url), self.retries,
+                                    min_seconds=SALARY_MIN_SECONDS, clock=self.clock,
+                                    sleep=self.sleep, rand=self.rand)
+        except common.Stop as stop:
+            # Still throttled after waiting, or blocked: cool down; no further page.
+            state["throttles"] = int(state.get("throttles") or 0) + 1
+            step = SALARY_COOLDOWNS[min(state["throttles"], len(SALARY_COOLDOWNS)) - 1]
+            state["cooldown_until"] = self.clock() + max(step, stop.retry_after or 0)
+            state["last_detail"] = stop.detail
+            self._save()
+            raise SalaryRefused(_throttled(state, self.clock(), url,
+                                           blocked=stop.reason != "throttled"),
+                                stop.detail) from None
+        state.update(throttles=0, cooldown_until=None, last_detail=None)
+        self._save()
+        return answer
+
+    def close(self) -> None:
+        if self.session is not None:
+            self.session.close()
+
+
 def salary(paths: Paths, titles: str | list[str], *, search_url_given: str | None = None,
+           company: str | None = None, employer: int | None = None, job_url: str | None = None,
            fetcher: FetcherFactory = ScraplingFetcher, today: date | None = None,
            clock: Callable[[], float] = time.time,
            sleep: Callable[[float], None] = time.sleep,
            rand: Callable[[], float] = random.random) -> dict:
-    """The salary page for up to three titles (tried in order until one has data) in the
-    profile's country, as one evidence draft. A throttle is waited out as for searches
-    (common.attempt); a refusal that remains starts a salary cool-down, kept across calls,
-    during which no salary page is opened. Salary pages are paced across calls."""
+    """With `company`: that company's reports (glassdoor_company). Otherwise the market page
+    for up to three titles (tried in order until one has data) in the profile's country, as
+    one evidence draft."""
+    if company or employer or job_url:
+        from . import glassdoor_company
+
+        return glassdoor_company.salary(
+            paths, titles, company or "", employer=employer, job_url=job_url,
+            search_url_given=search_url_given, fetcher=fetcher, today=today, clock=clock,
+            sleep=sleep, rand=rand)
     titles = _titles(titles)
-    with db.session(paths) as conn:
-        active = profile_service.get_active(conn) or {}
-    code = str(active.get("country") or "").upper() or None
-    country = resolve_country(paths, code, search_url_given)
-    state = {"last_request_at": 0.0, "cooldown_until": None, "throttles": 0,
-             "last_detail": None, **(_settings(paths).get("salary") or {})}
-
-    def save() -> None:
-        data = _settings(paths)
-        data["salary"] = state
-        _write_settings(paths, data)
-
-    if state["cooldown_until"] and clock() < state["cooldown_until"]:
-        result = _throttled(state, clock(),
-                            salary_url(country["place"], country["id"], titles[0]))
-        result["tried"] = []
-        return result
-    session = fetcher(LOCALES.get(code or "", "en-US"), float(SALARY_MIN_SECONDS))
-    retries: dict = {"retries": 0}
+    pages = SalaryPages(paths, search_url_given, fetcher, clock, sleep, rand)
+    place, loc_id = pages.country["place"], pages.country["id"]
+    cooling = pages.cooling(salary_url(place, loc_id, titles[0]))
+    if cooling:
+        return {**cooling, "tried": []}
     tried: list[dict] = []
     result: dict = {}
-
-    def once(url: str) -> str:
-        wait = state["last_request_at"] + SALARY_MIN_SECONDS - clock()
-        if state["last_request_at"] and wait > 0:
-            sleep(wait)
-        try:
-            status, page_title, html = session.page(url)
-        finally:
-            state["last_request_at"] = clock()
-            save()
-        asked = common.parse_retry_after(
-            _header(getattr(session, "last_headers", None) or {}, "retry-after"), clock())
-        _blocked(status, page_title, url, asked)
-        return html
-
     try:
         for title in titles:
-            url = salary_url(country["place"], country["id"], title)
+            url = salary_url(place, loc_id, title)
             try:
-                html = common.attempt(lambda url=url: once(url), retries,
-                                      min_seconds=SALARY_MIN_SECONDS, clock=clock,
-                                      sleep=sleep, rand=rand)
-            except common.Stop as stop:
-                # Still throttled after waiting, or blocked: cool down; no further title.
-                state["throttles"] = int(state.get("throttles") or 0) + 1
-                step = SALARY_COOLDOWNS[min(state["throttles"], len(SALARY_COOLDOWNS)) - 1]
-                state["cooldown_until"] = clock() + max(step, stop.retry_after or 0)
-                state["last_detail"] = stop.detail
-                save()
-                result = _throttled(state, clock(), url, blocked=stop.reason != "throttled")
+                _, html = pages.load(url)
+            except SalaryRefused as refused:
+                result = refused.result
                 tried.append({"title": title, "url": url, "data": False,
-                              "reason": stop.detail})
+                              "reason": refused.detail})
                 break
-            state.update(throttles=0, cooldown_until=None, last_detail=None)
-            save()
-            result = parse_salary(html, url, code or "", today or date.today())
+            result = parse_salary(html, url, pages.code or "", today or date.today())
             tried.append({"title": title, "url": url, "data": result["data"],
                           "reason": result.get("reason")})
             if result["data"]:
                 break
     finally:
-        session.close()
+        pages.close()
     result["tried"] = tried
     return result

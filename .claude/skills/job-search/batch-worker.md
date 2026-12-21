@@ -129,7 +129,9 @@ You take scored postings, best score first. Research the salary of each with
    salaries published in stored postings, with company profiles), fresh stored
    evidence, and what was already checked. If `recently_without_data` is true
    and nothing new is in the history, do not research again.
-3. Record missing company profiles, search only what is missing, analyse (the
+3. Record missing company profiles. When `company_checked` is false, look up
+   the company's own reported salaries first (salary guide, step 3); then
+   search only what is still missing, analyse (the
    same company first; otherwise similar companies), and record either
    `jt salary set <posting_id> -` with the range, its inputs, and a short note,
    or `jt salary none <posting_id> --checked "..."`.

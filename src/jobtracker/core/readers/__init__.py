@@ -31,6 +31,7 @@ SALARY_READERS = {"glassdoor": "jobtracker.core.readers.glassdoor:salary",
                   "computrabajo": "jobtracker.core.readers.salary_sources:computrabajo",
                   "payscale": "jobtracker.core.readers.salary_sources:payscale",
                   "talent": "jobtracker.core.readers.salary_sources:talent"}
+COMPANY_SALARIES = ("glassdoor",)     # salary readers that also read one company
 # Options a reader takes besides the title and location: CLI flag -> keyword argument.
 OPTIONS = {"glassdoor": {"search_url": "search_url_given"},
            "greenhouse": {"found": "found", "place_words": "place_words"},
@@ -83,12 +84,18 @@ def read(provider_id: str, paths: Paths, run_id: int, title: str,
 
 
 def salary(provider_id: str, paths: Paths, title: str | list[str],
-           search_url: str | None = None) -> dict:
+           search_url: str | None = None, **company_options: object) -> dict:
+    """A provider's salary reader. `company`, `employer`, and `job_url` ask for one
+    company's reports, where the provider has them (COMPANY_SALARIES)."""
     module = SALARY_READERS.get(provider_id)
     if module is None:
         raise JobTrackerError(
             "no_reader", f"'{provider_id}' has no salary reader; follow "
             f"providers/{provider_id}.md")
+    given = {name: value for name, value in company_options.items() if value}
+    if given and provider_id not in COMPANY_SALARIES:
+        raise JobTrackerError("invalid_option", f"'{provider_id}' has no salaries by company; "
+                              f"only {', '.join(COMPANY_SALARIES)} does")
     module_name, _, function = module.partition(":")
-    return getattr(import_module(module_name), function)(paths, title,
-                                                        search_url_given=search_url)
+    return getattr(import_module(module_name), function)(
+        paths, title, search_url_given=search_url, **given)

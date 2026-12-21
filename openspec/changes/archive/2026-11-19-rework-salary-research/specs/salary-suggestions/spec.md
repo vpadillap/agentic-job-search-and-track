@@ -42,6 +42,27 @@ data" for the same key and source for the same periods.
 
 ## ADDED Requirements
 
+### Requirement: The company is looked up before the market
+For each posting the agent SHALL look up the salaries reported for the
+posting's own company before any market source, and the system SHALL say, when
+gathering data and when storing a suggestion, whether the company was looked
+up in its reuse period. A suggestion resting only on the market SHALL have low
+confidence and SHALL need two sources for the posting's level whose high end
+is at most twice the low end. Evidence that mixes every level SHALL only
+support other data.
+
+#### Scenario: Company not looked up
+- **WHEN** a suggestion is stored and the company was not looked up in the last 60 days
+- **THEN** the answer warns that the company must be looked up first
+
+#### Scenario: Only market data
+- **WHEN** a suggestion rests on three comparable market sources and nothing else
+- **THEN** its confidence is low
+
+#### Scenario: Wide ranges
+- **WHEN** the only sources are two market ranges from 6,000 to 14,000 and from 5,000 to 12,000
+- **THEN** the suggestion is refused
+
 ### Requirement: The agent analyses all available data
 For each posting the system SHALL give the agent, in one answer and without
 searching, everything available: the offered salary, the user's history

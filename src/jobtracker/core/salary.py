@@ -10,8 +10,10 @@ records a range with a short note through `set_suggestion`.
 The evidence rule: every suggestion cites at least one source. One is enough when it
 is a reference for the same company or the user's own history; a suggestion resting
 only on the market needs two comparable sources (same country, level, currency, and
-basis, no older than 18 months). Nothing is converted across currencies; yearly
-figures become monthly by dividing by 12. Otherwise the posting has "no reliable data".
+basis, no older than 18 months), none of them a wide range, and is never more than low
+confidence. The company itself is looked up before the market. Nothing is converted across
+currencies; yearly figures become monthly by dividing by 12. Otherwise the posting has "no
+reliable data".
 """
 from __future__ import annotations
 
@@ -30,6 +32,8 @@ MAX_EVIDENCE_AGE_DAYS = 548          # 18 months
 CACHE_DAYS = 60                      # company evidence (same company, family, country)
 MARKET_DAYS = 30                     # market evidence (family, level, country)
 NOTE_MAX = 300
+WIDE_RANGE = 2                       # a market range this many times its low end says little
+ALL_LEVELS = "all levels"            # the level of a page that does not separate them
 SCOPES = ("company", "market")
 WEIGHTS = ("main", "supporting")
 HISTORY_LIMIT = 60
@@ -325,7 +329,12 @@ def _inputs(conn: sqlite3.Connection, raw: object, criteria: dict, today: date) 
         kind = item.get("kind")
         if kind == "evidence" or "evidence_id" in item:
             found = evidence(conn, item.get("evidence_id"))  # type: ignore[arg-type]
-            problems = comparability(found, criteria, today)
+            # A page that mixes every level may support other data, never carry a figure.
+            mixed = found["scope"] == "market" and found["level"].casefold() == ALL_LEVELS
+            problems = comparability({**found, "level": criteria["level"]} if mixed else found,
+                                     criteria, today)
+            if mixed:
+                weight = "supporting"
             if problems:
                 excluded.append({"evidence_id": found["id"], "source": found["source"],
                                  "problems": problems})
@@ -333,7 +342,7 @@ def _inputs(conn: sqlite3.Connection, raw: object, criteria: dict, today: date) 
             inputs.append({"kind": found["scope"], "evidence_id": found["id"],
                            "source": found["source"], "url": found["url"], "weight": weight,
                            "amount_min": found["amount_min"], "amount_max": found["amount_max"],
-                           "currency": found["currency"]})
+                           "currency": found["currency"], "level": found["level"]})
             evidence_ids.append(found["id"])
         elif kind in ("offer", "published"):
             found = _history_input(conn, item, where)
@@ -358,6 +367,26 @@ def _counts(inputs: list[dict]) -> dict:
     for item in inputs:
         counts["history" if item["kind"] in ("offer", "published") else item["kind"]] += 1
     return counts
+
+
+def _solid_market(inputs: list[dict]) -> int:
+    """Market sources precise enough to rest a suggestion on them alone."""
+    return sum(1 for i in inputs if i["kind"] == "market"
+               and i["level"].casefold() != ALL_LEVELS
+               and i["amount_max"] <= WIDE_RANGE * i["amount_min"])
+
+
+def company_checked(conn: sqlite3.Connection, posting_id: int, today: date | None = None) -> bool:
+    """Whether the posting's company itself was looked up in its reuse period."""
+    key = _keys(_posting(conn, posting_id))["company"]
+    since = ((today or _today()) - timedelta(days=CACHE_DAYS)).isoformat()
+    return conn.execute(
+        "SELECT 1 FROM salary_checks WHERE scope = 'company' AND key = ?"
+        " AND substr(checked_at, 1, 10) >= ?", (_key_text(key), since)).fetchone() is not None \
+        or conn.execute(
+        "SELECT 1 FROM salary_evidence WHERE scope = 'company' AND research_company = ?"
+        " AND role_family = ? AND country = ? AND substr(created_at, 1, 10) >= ?",
+        (key["company"], key["family"], key["country"], since)).fetchone() is not None
 
 
 def _set_aside(raw: object) -> list[dict]:
@@ -399,12 +428,13 @@ def set_suggestion(
     inputs, evidence_ids, excluded = _inputs(conn, raw, criteria, today)
     counts = _counts(inputs)
     if not inputs or (counts["company"] == 0 and counts["history"] == 0
-                      and counts["market"] < MIN_SOURCES):
+                      and _solid_market(inputs) < MIN_SOURCES):
         raise JobTrackerError(
             "insufficient_evidence",
             f"{len(inputs)} comparable source(s). A suggestion needs one reference for the "
             f"same company or from the user's history, or at least {MIN_SOURCES} market "
-            "sources. Nothing was stored. Record `salary none` with what was checked if "
+            f"sources for its level whose high end is at most {WIDE_RANGE} times the low end. "
+            "Nothing was stored. Record `salary none` with what was checked if "
             "research is over.",
             comparable=len(inputs), excluded=excluded,
         )
@@ -439,10 +469,14 @@ def set_suggestion(
     result = current(conn, posting_id)
     assert result is not None and result["id"] == suggestion_id
     result["excluded"] = excluded
+    result["warnings"] = [] if company_checked(conn, posting_id, today) else [
+        "the company itself was not looked up: do it first (salary-guide.md, step 3)"]
     return result
 
 
 def _confidence_of(counts: dict, items: list[dict], criteria: dict) -> str:
+    if not counts["company"] and not counts["history"]:
+        return "low"          # the market alone never says what this company pays
     total = sum(counts.values())
     kinds = sum(1 for value in counts.values() if value)
     if total >= 3 and (counts["company"] or kinds >= 2):
@@ -731,6 +765,7 @@ def lookup(conn: sqlite3.Connection, posting_id: int, today: date | None = None)
         "evidence": {"company": company_items, "market": market_items, "earlier": [
             e for e in legacy if e["id"] not in {i["id"] for i in company_items + market_items}]},
         "checked": checked,
+        "company_checked": company_checked(conn, posting_id, today),
         "sources": sources,
         "current": current(conn, posting_id),
         "key": {"company": _posting_key(row)[0], "role": _posting_key(row)[1],
