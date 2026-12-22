@@ -131,19 +131,30 @@ def parse_cards(html: str) -> list[dict] | None:
         job_id = item.get("jobkey")
         if not job_id:
             continue
-        published = item.get("pubDate")
+        # Indeed republishes postings: `createDate` is the latest publication (what the
+        # card shows, "hace 3 días"), `pubDate` the first. The latest decides the window.
+        dates = [_day_of(item.get(key)) for key in ("createDate", "pubDate")]
+        latest = max((d for d in dates if d), default=None)
+        first = min((d for d in dates if d), default=None)
         cards.append({
             "external_id": str(job_id),
             "title": " ".join(str(item.get("title") or "").split()) or None,
             "company": " ".join(str(item.get("company") or "").split()) or None,
             "location": item.get("formattedLocation") or None,
-            "posted_at": datetime.fromtimestamp(published / 1000).date().isoformat()
-            if isinstance(published, int | float) else None,
+            "posted_at": latest,
+            "first_posted_at": first if first and latest and first < latest else None,
             "job_types": [str(t) for t in item.get("jobTypes") or []],
             "remote_hint": bool(item.get("remoteLocation")),
             "salary_shown": _salary_text(item.get("extractedSalary")),
         })
     return cards
+
+
+def _day_of(stamp: object) -> str | None:
+    """An ISO date from Indeed's millisecond stamps."""
+    if isinstance(stamp, int | float) and not isinstance(stamp, bool) and stamp > 0:
+        return datetime.fromtimestamp(stamp / 1000).date().isoformat()
+    return None
 
 
 def plain_text(text: str) -> str:
@@ -166,6 +177,7 @@ def _draft(card: dict, description: str, ctx: common.Context, host: str) -> dict
         "seniority": None, "contract_type": _contract(card["job_types"]),
         "job_types": card["job_types"], "remote_hint": card["remote_hint"],
         "salary_shown": card["salary_shown"],
+        "site_first_posted_at": card.get("first_posted_at"),
         # The agent's reading (see providers/indeed.md):
         "work_mode": None, "work_mode_detail": None, "language": None, "flags": [],
         "published_salary": None,

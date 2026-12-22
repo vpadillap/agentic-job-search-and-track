@@ -151,6 +151,7 @@
   "row.possibleDuplicateOf": "Possible duplicate of: {list}",
   "row.duplicateTracked": "{site} (tracked as {job})",
   "row.duplicateHere": "{site} in this search",
+  "row.duplicateHereMany": "{site} in this search ({count} postings)",
   "row.noSalary": "No reliable data",
   "row.noSalaryNote": "no comparable source found",
   "row.notResearched": "Not researched yet",

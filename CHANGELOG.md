@@ -5,6 +5,16 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-22 · indeed-republished-dates
+
+Fixed
+- Indeed republishes postings: a job first published a month ago shows again as "3 days ago". The agent used the first date and dropped those jobs as older than your window (7 of 12 cards in one search). It now uses the latest date, the one Indeed shows, and notes when the job was first published.
+- The "possible duplicate" mark no longer repeats a site: when a site lists the same job twice, it says so once with a count, for example "LinkedIn in this search (2 postings)".
+
+Providers: none
+Offers: none
+Action: to bring in the Indeed postings dropped before, search Indeed again (a new search, or ask the agent to repeat Indeed's titles).
+
 ## 2026-12-22 · panel-provider-status
 
 Fixed

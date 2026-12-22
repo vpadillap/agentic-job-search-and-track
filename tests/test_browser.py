@@ -439,6 +439,29 @@ def test_possible_duplicates_are_separate_rows_with_a_mark(seeded, page):
     expect(indeed.locator(".tag.dup")).to_contain_text("LinkedIn in this search")
 
 
+def test_a_site_listing_the_same_job_twice_is_named_once_with_a_count(seeded, page):
+    with db.session(seeded) as conn:          # Indeed lists the Altamar job a second time
+        posting = conn.execute("SELECT * FROM postings WHERE company = 'Altamar Retail S.A.C.'"
+                               ).fetchone()
+        columns = [k for k in posting.keys() if k != "id"]
+        values = {k: posting[k] for k in columns}
+        values.update(external_id="altamar-copy", url=posting["url"] + "-copy",
+                      url_key=posting["url_key"] + "-copy")
+        new_id = conn.execute(
+            f"INSERT INTO postings ({', '.join(columns)}) VALUES "
+            f"({', '.join('?' for _ in columns)})", [values[k] for k in columns]).lastrowid
+        result = conn.execute("SELECT * FROM run_results WHERE posting_id = ?",
+                              (posting["id"],)).fetchone()
+        conn.execute("INSERT INTO run_results (run_id, posting_id, provider, outcome,"
+                     " created_at) VALUES (?, ?, ?, ?, ?)",
+                     (result["run_id"], new_id, result["provider"], result["outcome"],
+                      result["created_at"]))
+    open_board(page)
+    mark = row(page, "Altamar Retail").locator(".tag.dup")
+    expect(mark).to_contain_text("Indeed in this search (2 postings)")
+    expect(mark).not_to_contain_text("Indeed in this search; Indeed")
+
+
 def test_track(seeded, page):
     open_board(page)
     row(page, "Mistral Pagos").get_by_role("button", name="Track", exact=True).click()

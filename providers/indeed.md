@@ -129,6 +129,15 @@ said so).
   `indeed-drafts-<n>.json`. The summary lists each variant with the postings
   it added (`variants`) and Indeed's total (`site_total`).
 
+**Republished postings count.** Indeed republishes postings, and a company
+that republishes one is still hiring. The card's data has two dates: the
+latest publication (`createDate`, the one the card shows, "hace 3 días"),
+which decides the window and becomes `posted_at`, and the first (`pubDate`),
+which comes as `site_first_posted_at` when older. Add a flag saying it was
+republished and when it was first published (in the panel language). Before
+2026-12-22 the reader used the first date and dropped such postings as
+outside the window (7 of 12 cards in one search).
+
 ## Fields to extract
 
 The reader fills in these fields; you never change them:
@@ -139,7 +148,8 @@ The reader fills in these fields; you never change them:
 | url | `https://<cc>.indeed.com/viewjob?jk=<jobkey>` (opens for a signed-in user) |
 | title, company, location | the card, as shown |
 | country | the profile's country (ISO code) |
-| posted_at | the card's publication date |
+| posted_at | the card's latest publication date (`createDate`, what the card shows) |
+| `site_first_posted_at` | hint: the first publication date (`pubDate`) when it is older: the posting was republished |
 | description | the side panel, complete, as plain text: lines kept, spaces collapsed, never summarized or translated |
 | contract_type | `job_types`, only when they say it plainly (see below) |
 
