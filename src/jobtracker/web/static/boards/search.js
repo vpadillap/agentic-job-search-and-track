@@ -337,9 +337,21 @@ function FilterBar({ filters, setFilters, sort, setSort, providers, selectedCoun
 function DuplicateMark({ row, run }) {
   const { t } = useUi();
   if (!row.possible_duplicates.length) return null;
-  const list = row.possible_duplicates.map((d) => (d.job_id
-    ? t('row.duplicateTracked', { site: providerName(d.provider, run), job: d.job_id })
-    : t('row.duplicateHere', { site: providerName(d.provider, run) })));
+  // One mention per site (and per tracked job): a site listing the same job twice
+  // says so with a count instead of repeating itself.
+  const groups = new Map();
+  for (const d of row.possible_duplicates) {
+    const key = d.job_id ? `${d.provider} ${d.job_id}` : d.provider;
+    const group = groups.get(key) || { d, count: 0 };
+    group.count += 1;
+    groups.set(key, group);
+  }
+  const list = [...groups.values()].map(({ d, count }) => {
+    const site = providerName(d.provider, run);
+    if (d.job_id) return t('row.duplicateTracked', { site, job: d.job_id });
+    return count > 1 ? t('row.duplicateHereMany', { site, count })
+      : t('row.duplicateHere', { site });
+  });
   const text = t('row.possibleDuplicateOf', { list: list.join('; ') });
   return html`<span class="tag dup" title=${text}>${Icon.Duplicate()}<span>${text}</span></span>`;
 }

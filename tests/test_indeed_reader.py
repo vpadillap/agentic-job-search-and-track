@@ -163,6 +163,24 @@ def test_search_url(workspace, run, fake):
 
 # ── drafts ────────────────────────────────────────────────────────────────
 
+def stamp(days_ago: int) -> int:
+    return int(datetime.combine(date.today() - timedelta(days=days_ago),
+                                datetime.min.time()).timestamp() * 1000)
+
+
+def test_a_republished_posting_counts_from_its_latest_date(workspace, run, fake):
+    fake.pages["relevance"] = page(
+        card("r1", days_ago=30, createDate=stamp(3)),     # republished 3 days ago
+        card("r2", days_ago=2, createDate=stamp(2)),      # published once
+        card("r3", days_ago=40, createDate=stamp(20)))    # republished, still too old
+    summary = read(workspace, run, fake)
+    assert (summary["new"], summary["outside_window"]) == (2, 1)
+    republished, once = drafts_of(summary)
+    day = lambda n: (date.today() - timedelta(days=n)).isoformat()  # noqa: E731
+    assert (republished["posted_at"], republished["site_first_posted_at"]) == (day(3), day(30))
+    assert (once["posted_at"], once["site_first_posted_at"]) == (day(2), None)
+
+
 def test_one_title_read_into_drafts(workspace, run, fake):
     fake.pages["relevance"] = page(card("a1"), card("a2", jobTypes=["Tiempo completo"],
                                                     extractedSalary={"min": 3100, "max": 5500,
