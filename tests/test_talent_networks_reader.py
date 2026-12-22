@@ -1,5 +1,6 @@
-"""provider-talent-networks: the talent-networks reader against a fake HTTP getter and
-fictional answers, one per kind of source. No test reaches any company."""
+"""provider-talent-networks: each talent network is its own provider, read by one module,
+against a fake HTTP getter and fictional answers, one per kind of source. No test reaches
+any company."""
 from __future__ import annotations
 
 import json
@@ -8,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from jobtracker.core import db, providers, search
+from jobtracker.core import db, providers, readers, search
 from jobtracker.core.errors import JobTrackerError
 from jobtracker.core.readers import talent_networks as tn
 
@@ -200,29 +201,67 @@ def set_profile(workspace, cli, **changes) -> None:
 @pytest.fixture
 def run(workspace, cli):
     set_profile(workspace, cli)
-    assert cli("providers", "enable", "talent-networks")[0] == 0
+    for key in readers.TALENT_NETWORKS:
+        assert cli("providers", "enable", key)[0] == 0
     code, run, _ = cli("run", "start", "--days", "7")
-    assert code == 0 and run["to_search"] == ["talent-networks"], run
+    assert code == 0 and set(run["to_search"]) == set(readers.TALENT_NETWORKS), run
     return run
 
 
-def only(*keys: str) -> tuple[tn.Company, ...]:
-    return tuple(c for c in tn.COMPANIES if c.key in keys)
-
-
-def read(workspace, run, fake, companies, title=TITLE, **options):
-    return tn.read(workspace, run["run_id"], title, get=fake, clock=fake.clock,
-                   sleep=fake.sleep, companies=companies, **options)
+def read(workspace, run, fake, company, title=TITLE, **options):
+    return tn.read(workspace, run["run_id"], title, company=company, get=fake,
+                   clock=fake.clock, sleep=fake.sleep, **options)
 
 
 def drafts_of(summary) -> list[dict]:
     return json.loads(Path(summary["drafts_path"]).read_text(encoding="utf-8"))
 
 
-def run_provider(workspace, run_id: int) -> dict:
+def run_provider(workspace, run_id: int, key: str) -> dict:
     with db.session(workspace) as conn:
-        return next(p for p in search.summary(conn, run_id)["providers"]
-                    if p["id"] == "talent-networks")
+        return next(p for p in search.summary(conn, run_id)["providers"] if p["id"] == key)
+
+
+# ── each talent network is its own provider ───────────────────────────────
+
+def test_every_company_is_a_provider_with_its_own_file():
+    listed = {p["id"]: p for p in providers.list_providers()}
+    assert "talent-networks" not in listed
+    assert tuple(c.key for c in tn.COMPANIES) == readers.TALENT_NETWORKS
+    root = Path(__file__).resolve().parents[1] / "providers"
+    for company in tn.COMPANIES:
+        item = listed[company.key]
+        assert item["valid"], (company.key, item["problems"])
+        assert item["name"] == company.name
+        assert (item["coverage"], item["access"], item["dependencies"],
+                item["requires_login"]) == ("global", "http", [], False)
+        text = (root / f"{company.key}.md").read_text(encoding="utf-8")
+        for required in (f"jt providers read {company.key} <run_id> --title", "--readings",
+                         "--place-words", f"provider-settings/{company.key}.json",
+                         "never closed", "site_may_have_changed"):
+            assert required in text, (company.key, required)
+
+
+@pytest.mark.parametrize("key,both", [("talently", True), ("coderio", True),
+                                      ("jobsity", False), ("azumo", False)])
+def test_the_file_says_which_languages_to_search_titles_in(key, both):
+    text = (Path(__file__).resolve().parents[1] / "providers" / f"{key}.md").read_text(
+        encoding="utf-8")
+    assert ("**English and Spanish**" in text) is both
+    assert ("**English** names" in text) is not both
+
+
+def test_the_cli_reads_one_company(workspace, run, fake, monkeypatch):
+    monkeypatch.setattr(tn, "http_get", fake)
+    monkeypatch.setattr(tn.time, "sleep", fake.sleep)
+    monkeypatch.setattr(tn.urllib.request, "urlopen", None)   # never the network
+    fake.answers["https://beon.tech/api/jobs"] = BEON
+    summary = readers.read("beon", workspace, run["run_id"], TITLE)
+    assert summary["provider"] == "beon" and summary["new"] == 1
+    assert fake.urls == ["https://beon.tech/api/jobs?page=0&pageSize=100&order=desc"]
+    with pytest.raises(JobTrackerError) as wrong:
+        readers.read("beon", workspace, run["run_id"], TITLE, found="x")
+    assert wrong.value.code == "invalid_option"
 
 
 # ── each kind of source ───────────────────────────────────────────────────
@@ -233,16 +272,18 @@ def test_fullstack_groups_a_job_listed_per_city_and_reads_its_page(workspace, ru
         fullstack_item("p2", city="Cusco", days_ago=3),
         fullstack_item("p3", job="j2", title="Account Executive"))
     fake.answers[f"{tn.FULLSTACK_API}/p1"] = FULLSTACK_DETAIL
-    summary = read(workspace, run, fake, only("fullstack"))
+    summary = read(workspace, run, fake, "fullstack")
     assert "filter=region%3DPeru" in fake.urls[0]          # the country's English name
     assert fake.urls[1] == f"{tn.FULLSTACK_API}/p1"           # only the matching job's page
     draft, = drafts_of(summary)
-    assert (draft["external_id"], draft["url"], draft["location"], draft["posted_at"]) == (
-        "fullstack:j1", "https://talent.fullstack.com/jobs/p1", "Peru (Lima, Cusco)", day(3))
+    assert (draft["provider"], draft["external_id"], draft["url"], draft["location"],
+            draft["posted_at"]) == ("fullstack", "j1", "https://talent.fullstack.com/jobs/p1",
+                                    "Peru (Lima, Cusco)", day(3))
     assert draft["description"] == ("About the role\nBuild data pipelines.\n\n"
                                     "Requirements\n- SQL")
     assert draft["site_form_questions"] == ["Resume/CV", "English level"]
-    assert (draft["site_work_mode"], draft["site_network"]) == ("Remote", "FullStack")
+    assert draft["site_work_mode"] == "Remote" and draft["company"] == "FullStack"
+    assert Path(summary["drafts_path"]).with_name("fullstack-list.json").is_file()
 
 
 def test_fullstack_reads_every_page(workspace, run, fake):
@@ -250,18 +291,19 @@ def test_fullstack_reads_every_page(workspace, run, fake):
         (200, json.dumps(fullstack_page(fullstack_item("p1"), more=True))),
         (200, json.dumps(fullstack_page(fullstack_item("p9", job="j9"))))]
     fake.answers[f"{tn.FULLSTACK_API}/p"] = FULLSTACK_DETAIL
-    summary = read(workspace, run, fake, only("fullstack"))
+    summary = read(workspace, run, fake, "fullstack")
     assert summary["new"] == 2 and "page=2" in fake.urls[1]
+    assert fake.times[1] - fake.times[0] >= 5         # the same site waits
 
 
-def test_jobsity_keeps_its_lists_and_reads_country_codes(workspace, run, fake):
+def test_jobsity_reads_country_codes(workspace, run, fake):
     fake.answers[tn.JOBSITY_API] = jobsity(
         jobsity_opening(), jobsity_opening("data-engineer-mx", countries=("MX",)),
         jobsity_opening("data-engineer-pe", countries=("PE", "CO")))
-    summary = read(workspace, run, fake, only("jobsity"))
+    summary = read(workspace, run, fake, "jobsity")
     assert json.loads(fake.bodies[0])["query"].startswith("{ openings(filters:{isClosed")
-    assert [d["external_id"] for d in drafts_of(summary)] == [
-        "jobsity:data-engineer", "jobsity:data-engineer-pe"]
+    assert [d["external_id"] for d in drafts_of(summary)] == ["data-engineer",
+                                                               "data-engineer-pe"]
     assert summary["other_country"] == 1
     first = drafts_of(summary)[0]
     assert first["url"] == "https://careers.jobsity.com/opportunities/data-engineer"
@@ -271,18 +313,18 @@ def test_jobsity_keeps_its_lists_and_reads_country_codes(workspace, run, fake):
 def test_howdy_reads_the_matching_postings_own_data(workspace, run, fake):
     fake.answers[f"{tn.HOWDY}/careers/"] = howdy_posting()
     fake.answers[f"{tn.HOWDY}/careers"] = HOWDY_LIST
-    summary = read(workspace, run, fake, only("howdy"))
+    summary = read(workspace, run, fake, "howdy")
     assert fake.urls == [f"{tn.HOWDY}/careers", f"{tn.HOWDY}/careers/data-engineer-a1zfake01"]
     draft, = drafts_of(summary)
     assert (draft["external_id"], draft["location"], draft["posted_at"],
-            draft["description"]) == ("howdy:a1zfake01", "Peru, Chile", day(1),
+            draft["description"]) == ("a1zfake01", "Peru, Chile", day(1),
                                       "Fictional data work.")
 
 
 def test_howdy_posting_for_other_countries_is_dropped(workspace, run, fake):
     fake.answers[f"{tn.HOWDY}/careers/"] = howdy_posting(countries=("Argentina", "Mexico"))
     fake.answers[f"{tn.HOWDY}/careers"] = HOWDY_LIST
-    summary = read(workspace, run, fake, only("howdy"))
+    summary = read(workspace, run, fake, "howdy")
     assert (summary["new"], summary["other_country"]) == (0, 1)
 
 
@@ -290,45 +332,71 @@ def test_talently_reads_its_pages_data(workspace, run, fake):
     fake.answers[tn.TALENTLY] = talently_page(offers=[
         {"id": 7, "name": "Data Engineer", "country": "Peru", "days_ago": 1},
         {"id": 8, "name": "Data Engineer", "country": "Mexico", "days_ago": 1}])
-    summary = read(workspace, run, fake, only("talently"))
+    summary = read(workspace, run, fake, "talently")
     draft, = drafts_of(summary)
-    assert (draft["external_id"], draft["company"], draft["site_via"], draft["url"]) == (
-        "talently:7", "Cliente Ficticio SAC", "Talently",
-        "https://talently.tech/trabajos?offer=data-7")
+    assert (draft["provider"], draft["external_id"], draft["company"], draft["site_via"],
+            draft["url"]) == ("talently", "7", "Cliente Ficticio SAC", "Talently",
+                              "https://talently.tech/trabajos?offer=data-7")
     assert draft["description"] == "Construir pipelines.\n\n**Requisitos**\n- SQL"
     assert draft["site_salary"]["min"] == 3000 and summary["other_country"] == 1
 
 
-def test_board_kinds_beon_lever_ashby_teamtailor_greenhouse_workable(workspace, run, fake):
+def test_talently_a_spanish_title_is_its_own_call(workspace, run, fake):
+    fake.answers[tn.TALENTLY] = talently_page(offers=[
+        {"id": 7, "name": "Ingeniero de Datos", "country": "Peru", "days_ago": 1}])
+    english = read(workspace, run, fake, "talently")
+    spanish = read(workspace, run, fake, "talently", title="Ingeniero de Datos")
+    assert (english["new"], spanish["new"], spanish["from"]) == (0, 1, "kept list")
+    assert len(fake.urls) == 1
+
+
+@pytest.mark.parametrize("key,prefix,answer,expected", [
+    ("beon", "https://beon.tech/api/jobs", BEON, "u-1"),
+    ("coderio", "https://api.lever.co/v0/postings/coderio", LEVER, "lv2"),
+    ("bluecoding", "https://api.lever.co/v0/postings/bluecoding", LEVER, "lv2"),
+    ("silverdev", "https://api.ashbyhq.com/posting-api/job-board/silver", ASHBY, "as1"),
+    ("devsavant", "https://api.ashbyhq.com/posting-api/job-board/devsavant", ASHBY, "as1"),
+    ("ioet", "https://ioet.na.teamtailor.com/jobs.rss", "teamtailor", "tt-1"),
+    ("vairix", "https://careers.vairix.com/jobs.rss", "teamtailor", "tt-1"),
+    ("wizeline", "https://boards-api.greenhouse.io/v1/boards/wizeline", GREENHOUSE, None),
+    ("azumo", "https://apply.workable.com/api/v1/widget/accounts/azumo", WORKABLE, "AB12")])
+def test_each_board_company(workspace, run, fake, key, prefix, answer, expected):
+    if answer == "teamtailor":
+        answer = TEAMTAILOR.format(date=date.today().strftime("%a, %d %b %Y 10:00:00 -0500"))
+    fake.answers[prefix] = answer
+    summary = read(workspace, run, fake, key)
+    assert fake.urls[0].startswith(prefix) and summary["stopped"] is None
+    if expected is None:                       # Mexico City only: another country
+        assert (summary["new"], summary["other_country"]) == (0, 1)
+        return
+    draft, = drafts_of(summary)
+    assert (draft["provider"], draft["external_id"], draft["country"]) == (key, expected, "PE")
+    assert draft["company"] == next(c.name for c in tn.COMPANIES if c.key == key)
+
+
+def test_board_details(workspace, run, fake):
     fake.answers["https://beon.tech/api/jobs"] = BEON
     fake.answers["https://api.lever.co/v0/postings/coderio"] = LEVER
     fake.answers["https://api.ashbyhq.com/posting-api/job-board/silver"] = ASHBY
     fake.answers["https://ioet.na.teamtailor.com/jobs.rss"] = TEAMTAILOR.format(
-        date="Mon, 21 Dec 2026 10:00:00 -0500".replace("21 Dec 2026", date.today().strftime(
-            "%d %b %Y")))
-    fake.answers["https://boards-api.greenhouse.io/v1/boards/wizeline"] = GREENHOUSE
-    fake.answers["https://apply.workable.com/api/v1/widget/accounts/azumo"] = WORKABLE
-    summary = read(workspace, run, fake, only("beon", "coderio", "silver", "ioet",
-                                               "wizeline", "azumo"))
-    drafts = {d["external_id"]: d for d in drafts_of(summary)}
-    assert set(drafts) == {"beon:u-1", "coderio:lv2", "silver:as1", "ioet:tt-1", "azumo:AB12"}
-    assert summary["other_country"] == 2          # Buenos Aires (Lever), Mexico City (GH)
-    assert drafts["beon:u-1"]["site_client_city"] == "New York"
-    assert drafts["coderio:lv2"]["description"] == "Fictional remote.\n\nYou will\n- Model " \
-        "data\n\nBenefits."
-    assert drafts["silver:as1"]["site_salary"] == "$4K – $5K"
-    assert (drafts["ioet:tt-1"]["location"], drafts["ioet:tt-1"]["description"]) == (
-        "Lima, Peru", "Fictional feed text.")
-    assert drafts["azumo:AB12"]["url"] == "https://apply.workable.com/j/AB12"
-    assert all(d["provider"] == "talent-networks" and d["country"] == "PE"
-               for d in drafts.values())
+        date=date.today().strftime("%a, %d %b %Y 10:00:00 -0500"))
+    beon, = drafts_of(read(workspace, run, fake, "beon"))
+    coderio = read(workspace, run, fake, "coderio")
+    silver, = drafts_of(read(workspace, run, fake, "silverdev"))
+    ioet, = drafts_of(read(workspace, run, fake, "ioet"))
+    assert beon["site_client_city"] == "New York"
+    assert coderio["other_country"] == 1          # Buenos Aires
+    assert drafts_of(coderio)[0]["description"] == ("Fictional remote.\n\nYou will\n- Model "
+                                                    "data\n\nBenefits.")
+    assert silver["site_salary"] == "$4K – $5K"
+    assert (ioet["location"], ioet["description"]) == ("Lima, Peru", "Fictional feed text.")
 
 
 def test_readings_import_the_drafts(workspace, run, fake, cli, tmp_path):
     fake.answers["https://beon.tech/api/jobs"] = BEON
-    summary = read(workspace, run, fake, only("beon"))
+    summary = read(workspace, run, fake, "beon")
     readings = tmp_path / "r.json"
-    readings.write_text(json.dumps([{"external_id": "beon:u-1", "language": "en",
+    readings.write_text(json.dumps([{"external_id": "u-1", "language": "en",
                                      "work_mode": "remote"}]), encoding="utf-8")
     code, report, _ = cli("postings", "import", str(run["run_id"]), summary["drafts_path"],
                           "--readings", str(readings))
@@ -337,18 +405,17 @@ def test_readings_import_the_drafts(workspace, run, fake, cli, tmp_path):
 
 # ── lists, window, countries ──────────────────────────────────────────────
 
-def test_each_list_is_read_once_per_run(workspace, run, fake):
+def test_the_list_is_read_once_per_run(workspace, run, fake):
     fake.answers["https://beon.tech/api/jobs"] = BEON
-    fake.answers[tn.JOBSITY_API] = jobsity(jobsity_opening())
-    read(workspace, run, fake, only("beon", "jobsity"))
-    later = read(workspace, run, fake, only("beon", "jobsity"), title="Product Owner")
-    assert len(fake.urls) == 2 and later["requests"] == 0
-    assert all(c["from"] == "kept list" for c in later["companies"])
+    first = read(workspace, run, fake, "beon")
+    later = read(workspace, run, fake, "beon", title="Product Owner")
+    assert first["from"] == "site" and first["jobs"] == 1
+    assert len(fake.urls) == 1 and later["requests"] == 0 and later["from"] == "kept list"
 
 
 def test_outside_the_window(workspace, run, fake):
     fake.answers[tn.JOBSITY_API] = jobsity(jobsity_opening(days_ago=30))
-    summary = read(workspace, run, fake, only("jobsity"))
+    summary = read(workspace, run, fake, "jobsity")
     assert (summary["new"], summary["outside_window"]) == (0, 1)
 
 
@@ -364,69 +431,86 @@ def test_where_a_posting_is_open(places, kept):
 
 def test_a_country_without_words_asks_for_them(workspace, cli, fake):
     set_profile(workspace, cli, country="BO")
-    assert cli("providers", "enable", "talent-networks")[0] == 0
+    assert cli("providers", "enable", "beon")[0] == 0
     code, run, _ = cli("run", "start", "--days", "7")
     with pytest.raises(JobTrackerError) as missing:
-        read(workspace, run, fake, only("beon"))
+        read(workspace, run, fake, "beon")
     assert missing.value.code == "missing_country" and fake.urls == []
+    assert "beon" in missing.value.message
     fake.answers["https://beon.tech/api/jobs"] = BEON
-    read(workspace, run, fake, only("beon"), place_words="Bolivia; La Paz")
-    saved = json.loads(tn.settings_path(workspace).read_text(encoding="utf-8"))
+    read(workspace, run, fake, "beon", place_words="Bolivia; La Paz")
+    saved = json.loads(tn.settings_path(workspace, "beon").read_text(encoding="utf-8"))
     assert saved["countries"]["BO"]["places"] == ["Bolivia", "La Paz"]
 
 
-# ── failures: one company never stops the others ──────────────────────────
+# ── failures: a pause, unless the site changed ────────────────────────────
 
-def test_a_failing_company_is_skipped_and_tried_again(workspace, run, fake):
+def test_a_server_error_pauses_and_the_next_call_reads_again(workspace, run, fake):
     fake.answers["https://beon.tech/api/jobs"] = (500, "error")
-    fake.answers[tn.JOBSITY_API] = jobsity(jobsity_opening())
-    summary = read(workspace, run, fake, only("beon", "jobsity"))
-    assert summary["new"] == 1 and summary["stopped"] is None
-    assert summary["companies_failed"][0]["company"] == "BEON.tech"
+    summary = read(workspace, run, fake, "beon")
+    assert summary["stopped"]["reason"] == "throttled" and summary["new"] == 0
+    provider = run_provider(workspace, run["run_id"], "beon")
+    assert provider["status"] == "pending" and provider["cooldown_until"]
+    fake.now += 3600                            # after the cool-down
     fake.answers["https://beon.tech/api/jobs"] = BEON
-    later = read(workspace, run, fake, only("beon", "jobsity"), title="Data Engineer Lead")
-    assert later["companies_failed"] == [] and later["requests"] == 1
+    later = read(workspace, run, fake, "beon")
+    assert later["new"] == 1 and later["from"] == "site"
 
 
-def test_a_company_that_keeps_throttling_only_skips_itself(workspace, run, fake):
+def test_a_company_that_keeps_throttling_pauses_only_itself(workspace, run, fake):
     fake.answers["https://beon.tech/api/jobs"] = (429, "slow down")
     fake.answers[tn.JOBSITY_API] = jobsity(jobsity_opening())
-    summary = read(workspace, run, fake, only("beon", "jobsity"))
-    assert summary["stopped"] is None and summary["new"] == 1
-    assert "slow down" in summary["companies_failed"][0]["detail"]
-    assert run_provider(workspace, run["run_id"])["status"] == "pending"
+    summary = read(workspace, run, fake, "beon")
+    assert summary["stopped"]["reason"] == "throttled" and "429" in \
+        summary["stopped"]["detail"]
+    assert run_provider(workspace, run["run_id"], "beon")["status"] == "pending"
+    other = read(workspace, run, fake, "jobsity")
+    assert other["new"] == 1 and other["stopped"] is None
 
 
 def test_a_throttle_that_clears_goes_on(workspace, run, fake):
     fake.answers["https://beon.tech/api/jobs"] = [(429, "slow down"), (200, json.dumps(BEON))]
-    summary = read(workspace, run, fake, only("beon"))
+    summary = read(workspace, run, fake, "beon")
     assert summary["new"] == 1 and 10 <= fake.times[1] - fake.times[0] <= 20
 
 
-def test_no_answer_at_all_pauses_never_closes(workspace, run, fake):
+def test_no_answer_pauses_never_closes(workspace, run, fake):
     fake.answers["https://beon.tech/api/jobs"] = OSError("network down")
-    fake.answers[tn.JOBSITY_API] = OSError("network down")
-    summary = read(workspace, run, fake, only("beon", "jobsity"))
+    summary = read(workspace, run, fake, "beon")
     assert summary["stopped"]["reason"] == "throttled"
-    provider = run_provider(workspace, run["run_id"])
+    provider = run_provider(workspace, run["run_id"], "beon")
     assert provider["status"] == "pending" and provider["cooldown_until"]
 
 
-def test_pacing_is_per_site(workspace, run, fake):
-    fake.answers[f"{tn.FULLSTACK_API}/public"] = [
-        (200, json.dumps(fullstack_page(fullstack_item("p1", title="Designer"), more=True))),
-        (200, json.dumps(fullstack_page(fullstack_item("p2", title="Designer"))))]
-    fake.answers["https://beon.tech/api/jobs"] = BEON
-    read(workspace, run, fake, only("fullstack", "beon"))
-    assert fake.times[1] - fake.times[0] >= 5         # the same site waits
-    assert fake.times[2] == fake.times[1]             # another site does not
+@pytest.mark.parametrize("answer", [(404, "not found"), (200, "{\"nothing\": 1}"),
+                                    (200, "not json")])
+def test_an_unexpected_answer_closes_it_as_the_site_may_have_changed(workspace, run, fake,
+                                                                     answer):
+    fake.answers["https://beon.tech/api/jobs"] = answer
+    summary = read(workspace, run, fake, "beon")
+    assert summary["stopped"]["reason"] == "error" and summary["site_may_have_changed"]
+    assert run_provider(workspace, run["run_id"], "beon")["status"] == "failed"
+    assert run_provider(workspace, run["run_id"], "jobsity")["status"] == "pending"
+
+
+def test_an_unreadable_posting_page_is_listed_and_the_rest_go_on(workspace, run, fake):
+    fake.answers[f"{tn.HOWDY}/careers/"] = (404, "gone")
+    fake.answers[f"{tn.HOWDY}/careers"] = HOWDY_LIST
+    summary = read(workspace, run, fake, "howdy")
+    assert summary["stopped"] is None and summary["unreadable"][0]["url"].endswith("a1zfake01")
 
 
 def test_a_completed_title_is_not_searched_again(workspace, run, fake):
     fake.answers["https://beon.tech/api/jobs"] = BEON
-    read(workspace, run, fake, only("beon"))
-    again = read(workspace, run, fake, only("beon"))
+    read(workspace, run, fake, "beon")
+    again = read(workspace, run, fake, "beon")
     assert again.get("already_done") and len(fake.urls) == 1
+
+
+def test_an_unknown_company_is_refused(workspace, run, fake):
+    with pytest.raises(JobTrackerError) as unknown:
+        read(workspace, run, fake, "nobody")
+    assert unknown.value.code == "no_reader"
 
 
 def test_the_nuxt_reader_resolves_indexes():
@@ -434,17 +518,3 @@ def test_the_nuxt_reader_resolves_indexes():
     offer = next(i for i in tn.nuxt_items(page) if isinstance(i, dict) and "salary_max" in i)
     assert (offer["name"], offer["country"]["name"], offer["business"]["name"]) == (
         "Data Engineer", "Peru", "Cliente Ficticio SAC")
-
-
-def test_provider_file():
-    item = {p["id"]: p for p in providers.list_providers()}["talent-networks"]
-    assert item["valid"], item["problems"]
-    assert (item["coverage"], item["access"], item["dependencies"],
-            item["requires_login"]) == ("global", "http", [], False)
-    text = (Path(__file__).resolve().parents[1] / "providers" / "talent-networks.md").read_text(
-        encoding="utf-8")
-    for company in tn.COMPANIES:
-        assert company.name in text, company.name
-    for required in ("jt providers read talent-networks <run_id> --title", "--readings",
-                     "--place-words", "companies_failed", "never closed"):
-        assert required in text, required

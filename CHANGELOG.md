@@ -5,6 +5,17 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-22 · split-talent-networks
+
+Changed
+- The talent networks are now 13 separate job sites instead of one: FullStack, Jobsity, Howdy, Talently, BEON.tech, Coderio, Blue Coding, Silver.dev, DevSavant, ioet, VAIRIX, Wizeline, and Azumo. You turn each one on or off on its own, so a company whose jobs do not suit you can be switched off without losing the others.
+- Talently and Coderio publish titles in English and in Spanish: the agent now searches your titles there under both names. The other eleven publish in English.
+- When one of them does not answer or asks to slow down, only that one pauses and the search goes on; if its answer stops making sense (the site changed), only that one is closed for the search and the agent tells you.
+
+Providers: fullstack, jobsity, howdy, talently, beon, coderio, bluecoding, silverdev, devsavant, ioet, vairix, wizeline, azumo
+Offers: none
+Action: to use them, ask the agent to turn on the ones you want (each is off until you do).
+
 ## 2026-12-22 · add-provider-talent-networks
 
 Added
@@ -12,9 +23,9 @@ Added
 - Each company is read through the public data its own pages use, with no account. Its list is read once per search and reused for every title, so later titles take a second.
 - Only jobs open to your country are kept: those that name it, one of its cities, Latin America, or the world, or that say only "remote". A company that does not answer is tried again on the next title and never stops the others.
 
-Providers: talent-networks
+Providers: none
 Offers: none
-Action: to use it, ask the agent to turn on "Talent networks" (it is off until you do).
+Action: none: the same day each company became its own job site (see split-talent-networks above).
 
 ## 2026-12-22 · indeed-sign-in-is-a-pause
 
