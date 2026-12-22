@@ -8,9 +8,9 @@ shows and edits the results; every outcome feeds back into future advice.
 > Status: everything is implemented: first-run setup (`/setup`, versioned
 > profile, Spanish command aliases), the private workspace, database,
 > `jobtracker` CLI, and privacy guard; `/job-search` (runs, import, filtering,
-> scoring, salary evidence) over nine providers in `providers/` (LinkedIn,
+> scoring, salary evidence) over ten providers in `providers/` (LinkedIn,
 > Indeed, Glassdoor, Greenhouse, Get on Board, Bumeran Perú, Computrabajo,
-> Remote Rocketship, and the agentic web search), each switched off until the user enables it, global or local
+> Remote Rocketship, the talent networks, and the agentic web search), each switched off until the user enables it, global or local
 > (`regions`), read by `jobtracker providers read …` where a reader exists,
 > with missing tools installed by `jobtracker providers install`; application
 > tracking; document preparation (`/prepare-documents`, `/form-answers`); the

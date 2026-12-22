@@ -411,7 +411,7 @@ def test_expanding_a_row(seeded, page):
     expect(detail.locator(".component")).to_have_count(5)
     expect(detail.get_by_role("heading", name="Why 86")).to_be_visible()
     expect(detail.locator("a.evidence")).to_have_count(3)
-    expect(detail).to_contain_text("High confidence · 3 comparable sources")
+    expect(detail).to_contain_text("Low confidence · 3 comparable sources")   # market only
 
 
 def test_type_ahead_filters_on_each_keystroke(seeded, page):

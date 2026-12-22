@@ -25,6 +25,7 @@ READERS = {"linkedin": "jobtracker.core.readers.linkedin",
            "getonbrd": "jobtracker.core.readers.getonbrd",
            "computrabajo": "jobtracker.core.readers.computrabajo",
            "remoterocketship": "jobtracker.core.readers.remoterocketship",
+           "talent-networks": "jobtracker.core.readers.talent_networks",
            "agentic-search": "jobtracker.core.readers.agentic_search"}
 SALARY_READERS = {"glassdoor": "jobtracker.core.readers.glassdoor:salary",
                   "indeed": "jobtracker.core.readers.salary_sources:indeed",
@@ -36,6 +37,7 @@ COMPANY_SALARIES = ("glassdoor",)     # salary readers that also read one compan
 OPTIONS = {"glassdoor": {"search_url": "search_url_given"},
            "greenhouse": {"found": "found", "place_words": "place_words"},
            "remoterocketship": {"found": "found"},
+           "talent-networks": {"place_words": "place_words"},
            "agentic-search": {"found": "found"}}
 
 

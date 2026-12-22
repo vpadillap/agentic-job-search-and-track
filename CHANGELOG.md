@@ -5,6 +5,17 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-22 · add-provider-talent-networks
+
+Added
+- A new job source, **Talent networks**: the open jobs of 13 companies that find IT people in Latin America and place them with companies in other countries: FullStack, Jobsity, Howdy, Talently, BEON.tech, Coderio, Blue Coding, Silver.dev, DevSavant, ioet, VAIRIX, Wizeline, and Azumo. Their jobs are often not on the big job sites.
+- Each company is read through the public data its own pages use, with no account. Its list is read once per search and reused for every title, so later titles take a second.
+- Only jobs open to your country are kept: those that name it, one of its cities, Latin America, or the world, or that say only "remote". A company that does not answer is tried again on the next title and never stops the others.
+
+Providers: talent-networks
+Offers: none
+Action: to use it, ask the agent to turn on "Talent networks" (it is off until you do).
+
 ## 2026-12-22 · indeed-sign-in-is-a-pause
 
 Fixed
