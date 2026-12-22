@@ -125,7 +125,19 @@ countries, and setup offers you the global ones plus those of your country.
 | Bumeran Perú | local: PE | A headless browser session (no window, no account) |
 | Computrabajo | local: PE, MX, CO, CL, AR, EC; also salaries | Its search and posting pages over plain web requests, logged out; its salary pages through a headless browser session (no window, no account) |
 | Remote Rocketship | global (mostly remote jobs) | Its public list, in a headless browser session (no window, no account), only to find postings; each posting is then read at the company's own page |
-| Talent networks | global (mostly remote jobs with companies abroad, for Latin America) | The public job data of 13 companies that place IT people from Latin America with companies in other countries (FullStack, Jobsity, Howdy, Talently, BEON.tech, Coderio, Blue Coding, Silver.dev, DevSavant, ioet, VAIRIX, Wizeline, Azumo), over plain web requests, logged out |
+| FullStack | global (talent network: US company, engineers in Latin America) | its jobs page's public data, over plain web requests, logged out |
+| Jobsity | global (talent network: US company, engineers in Latin America) | its careers site's public data, over plain web requests, logged out |
+| Howdy | global (talent network: US company, talent in Latin America) | its careers page and each posting's structured data, over plain web requests, logged out |
+| Talently | global (talent network: Peruvian talent network, companies abroad and in Latin America) | its jobs pages (titles in English and Spanish), over plain web requests, logged out |
+| BEON.tech | global (talent network: US company, engineers in Latin America) | its jobs page's public data, over plain web requests, logged out |
+| Coderio | global (talent network: engineers in Latin America for companies abroad) | Lever's public postings (titles in English and Spanish), over plain web requests, logged out |
+| Blue Coding | global (talent network: remote developers in Latin America for US companies) | Lever's public postings, over plain web requests, logged out |
+| Silver.dev | global (talent network: Argentine recruiter for US startups) | Ashby's public job board, over plain web requests, logged out |
+| DevSavant | global (talent network: engineers in Latin America for US companies) | Ashby's public job board, over plain web requests, logged out |
+| ioet | global (talent network: engineers in Latin America for US companies) | Teamtailor's public feed, over plain web requests, logged out |
+| VAIRIX | global (talent network: Uruguayan team for US companies) | Teamtailor's public feed, over plain web requests, logged out |
+| Wizeline | global (talent network: engineers in Latin America for global clients) | Greenhouse's public job board, over plain web requests, logged out |
+| Azumo | global (talent network: nearshore developers for US companies) | Workable's public widget data, over plain web requests, logged out |
 | Payscale | global; salaries only | A headless browser session (no window, no account) that reads its salary pages |
 | Talent.com | global; salaries only | A headless browser session (no window, no account) that reads its salary pages |
 | Web search (company sites) | global | The agent searches the open web for companies' own careers pages and remembers the companies it finds |
@@ -333,7 +345,19 @@ países, y la configuración te ofrece los globales más los de tu país.
 | Bumeran Perú | local: PE | Una sesión de navegador sin ventana ni cuenta |
 | Computrabajo | local: PE, MX, CO, CL, AR, EC; también salarios | Sus páginas de búsqueda y de avisos con peticiones web simples, sin sesión; sus páginas de salarios con una sesión de navegador sin ventana ni cuenta |
 | Remote Rocketship | global (sobre todo empleos remotos) | Su lista pública, con una sesión de navegador sin ventana ni cuenta, solo para encontrar avisos; cada aviso se lee luego en la página de la propia empresa |
-| Redes de talento | global (sobre todo empleos remotos con empresas del extranjero, para Latinoamérica) | Los datos públicos de empleo de 13 empresas que colocan a profesionales de TI de Latinoamérica en empresas de otros países (FullStack, Jobsity, Howdy, Talently, BEON.tech, Coderio, Blue Coding, Silver.dev, DevSavant, ioet, VAIRIX, Wizeline, Azumo), con peticiones web simples, sin sesión |
+| FullStack | global (red de talento: empresa de EE. UU., ingenieros en Latinoamérica) | los datos públicos de su página de empleos, con peticiones web simples, sin sesión |
+| Jobsity | global (red de talento: empresa de EE. UU., ingenieros en Latinoamérica) | los datos públicos de su sitio de empleos, con peticiones web simples, sin sesión |
+| Howdy | global (red de talento: empresa de EE. UU., talento en Latinoamérica) | su página de empleos y los datos estructurados de cada aviso, con peticiones web simples, sin sesión |
+| Talently | global (red de talento: red de talento peruana, empresas del extranjero y de Latinoamérica) | sus páginas de empleos (títulos en inglés y en español), con peticiones web simples, sin sesión |
+| BEON.tech | global (red de talento: empresa de EE. UU., ingenieros en Latinoamérica) | los datos públicos de su página de empleos, con peticiones web simples, sin sesión |
+| Coderio | global (red de talento: ingenieros de Latinoamérica para empresas del extranjero) | los avisos públicos de Lever (títulos en inglés y en español), con peticiones web simples, sin sesión |
+| Blue Coding | global (red de talento: desarrolladores remotos de Latinoamérica para empresas de EE. UU.) | los avisos públicos de Lever, con peticiones web simples, sin sesión |
+| Silver.dev | global (red de talento: reclutadora argentina para startups de EE. UU.) | el tablero público de Ashby, con peticiones web simples, sin sesión |
+| DevSavant | global (red de talento: ingenieros de Latinoamérica para empresas de EE. UU.) | el tablero público de Ashby, con peticiones web simples, sin sesión |
+| ioet | global (red de talento: ingenieros de Latinoamérica para empresas de EE. UU.) | el feed público de Teamtailor, con peticiones web simples, sin sesión |
+| VAIRIX | global (red de talento: equipo uruguayo para empresas de EE. UU.) | el feed público de Teamtailor, con peticiones web simples, sin sesión |
+| Wizeline | global (red de talento: ingenieros de Latinoamérica para clientes de todo el mundo) | el tablero público de Greenhouse, con peticiones web simples, sin sesión |
+| Azumo | global (red de talento: desarrolladores nearshore para empresas de EE. UU.) | los datos públicos del widget de Workable, con peticiones web simples, sin sesión |
 | Payscale | global; solo salarios | Una sesión de navegador sin ventana ni cuenta que lee sus páginas de salarios |
 | Talent.com | global; solo salarios | Una sesión de navegador sin ventana ni cuenta que lee sus páginas de salarios |
 | Búsqueda web (sitios de empresas) | global | El agente busca en la web las páginas de empleo de las propias empresas y recuerda las empresas que encuentra |

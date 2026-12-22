@@ -1,17 +1,19 @@
-"""Talent networks reader: the reading part of providers/talent-networks.md.
+"""Talent networks: the reading part of each talent network's provider file.
 
 Talent networks are companies that find IT people (mostly in Latin America) and place
 them with client companies in other countries, for example FullStack, Jobsity, Howdy,
-or Talently. Each one publishes its open jobs in its own way, so the reader knows each
-company and reads it through its public source: its own public data (FullStack,
-Jobsity, Talently, BEON.tech), its careers page and the posting's structured data
-(Howdy), or the public data of the job board it uses (Lever, Ashby, Teamtailor,
-Greenhouse, Workable). No account, no sign-in, standard library only.
+or Talently. Each one is its own provider (`providers/<key>.md`), so the user can turn
+each on or off, or remove it. Each publishes its open jobs in its own way, so this
+module knows each company and reads it through its public source: its own public data
+(FullStack, Jobsity, Talently, BEON.tech), its careers page and the posting's
+structured data (Howdy), or the public data of the job board it uses (Lever, Ashby,
+Teamtailor, Greenhouse, Workable). No account, no sign-in, standard library only.
 
 A company's list is read once per run and kept in the capture folder; every title of
-the run is matched against the kept lists. A company that fails or keeps asking to slow
-down is skipped for that call and tried again on the next one: it never stops the
-others, and the provider is never closed for it.
+the run is matched against the kept list. A company that does not answer, answers with
+a server error, or keeps asking to slow down pauses (a cool-down, never a closure); one
+whose answer is not what the reader expects is closed for the run, as the site may have
+changed.
 """
 from __future__ import annotations
 
@@ -36,8 +38,6 @@ from ..paths import Paths
 from . import common
 from .glassdoor import plain_text
 
-PROVIDER = "talent-networks"
-LABEL = "Talent networks"
 USER_AGENT = "jobtracker (local job-search assistant; public job data)"
 MAX_PAGES = 20                     # pages of one company's list, at most
 REMOTE_WORDS = ("remote", "remoto", "remota", "fully remote", "telecommute")
@@ -46,7 +46,7 @@ WORLD_WORDS = ("worldwide", "anywhere", "global", "work from anywhere")
 
 @dataclass(frozen=True)
 class Company:
-    key: str          # short id, the prefix of its postings' ids
+    key: str          # its provider id (providers/<key>.md)
     name: str
     kind: str         # how its jobs are read (see READERS below)
     source: str = ""  # the board name or address the kind needs
@@ -60,13 +60,14 @@ COMPANIES = (
     Company("beon", "BEON.tech", "beon"),
     Company("coderio", "Coderio", "lever", "coderio"),
     Company("bluecoding", "Blue Coding", "lever", "bluecoding"),
-    Company("silver", "Silver.dev", "ashby", "silver"),
+    Company("silverdev", "Silver.dev", "ashby", "silver"),
     Company("devsavant", "DevSavant", "ashby", "devsavant"),
     Company("ioet", "ioet", "teamtailor", "https://ioet.na.teamtailor.com"),
     Company("vairix", "VAIRIX", "teamtailor", "https://careers.vairix.com"),
     Company("wizeline", "Wizeline", "greenhouse", "wizeline"),
     Company("azumo", "Azumo", "workable", "azumo"),
 )
+BY_KEY = {company.key: company for company in COMPANIES}
 
 FULLSTACK_API = "https://api-v1.fullstack.com/api/job-postings"
 JOBSITY_API = "https://newcareers-api.jobsity.com/graphql"
@@ -95,11 +96,13 @@ def http_get(url: str, data: bytes | None = None) -> tuple[int, str, str | None]
 
 
 class CompanyProblem(Exception):
-    """One company could not be read in this call; the others go on."""
+    """The company's list could not be read. `pause`: it did not answer or answered with
+    a server error, so a cool-down and the same run goes on; otherwise its answer is not
+    what the reader expects (the site may have changed)."""
 
-    def __init__(self, detail: str, answered: bool = True) -> None:
+    def __init__(self, detail: str, pause: bool = False) -> None:
         super().__init__(detail)
-        self.detail, self.answered = detail, answered
+        self.detail, self.pause = detail, pause
 
 
 # ── small helpers ─────────────────────────────────────────────────────────
@@ -227,11 +230,11 @@ def open_to_country(texts: list[str], places: list[str], regions: list[str]) -> 
     return not re.sub(r"[^a-z]+", "", rest)
 
 
-def settings_path(paths: Paths) -> Path:
-    return paths.home / "provider-settings" / f"{PROVIDER}.json"
+def settings_path(paths: Paths, provider: str) -> Path:
+    return paths.home / "provider-settings" / f"{provider}.json"
 
 
-def country_words(paths: Paths, country: str | None,
+def country_words(paths: Paths, provider: str, country: str | None,
                   place_words: str | None) -> tuple[list[str], list[str]]:
     """Place and region words for the country: the provider file's table, the user's saved
     words, or words the user gave now (saved for later). The first place word is the
@@ -239,11 +242,11 @@ def country_words(paths: Paths, country: str | None,
     code = (country or "").upper()
     if not code:
         raise JobTrackerError("missing_country", "The profile has no country. Set it in /setup.")
-    path = settings_path(paths)
+    path = settings_path(paths, provider)
     settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     settings.setdefault("countries", {})
     table = providers._countries_table(
-        (providers.providers_dir() / f"{PROVIDER}.md").read_text(encoding="utf-8")) or {}
+        (providers.providers_dir() / f"{provider}.md").read_text(encoding="utf-8")) or {}
     row = table.get(code)
     split = lambda words: [w.strip() for w in re.split(r"[;,]", words or "") if w.strip()]  # noqa: E731
     if place_words:
@@ -257,7 +260,7 @@ def country_words(paths: Paths, country: str | None,
     if row and len(row) >= 4:
         return split(row[1]), split(row[2])
     raise JobTrackerError(
-        "missing_country", f"Talent-network place words for {code} are not known yet. Ask the "
+        "missing_country", f"The place words of {provider} for {code} are not known yet. Ask the "
         "user which words mark a job as being in their country (the country's English name "
         "first, then its Spanish name and main cities), and pass them with --place-words "
         "\"Chile; Santiago; Valparaíso\" (they are saved, so this is asked once).",
@@ -271,7 +274,8 @@ def country_words(paths: Paths, country: str | None,
 
 class Fetcher:
     """Paced requests for one call, each one saved in the capture folder and repeated
-    after a throttle (common.attempt). A company problem never stops the call."""
+    after a throttle (common.attempt); still throttled after the retries, it raises
+    common.Stop("throttled")."""
 
     def __init__(self, ctx: common.Context, state: dict, summary: dict, get: Getter,
                  clock: Callable[[], float], sleep: Callable[[float], None],
@@ -280,12 +284,9 @@ class Fetcher:
         self.clock, self.sleep, self.rand = clock, sleep, rand
 
     def text(self, url: str, data: bytes | None = None) -> str:
-        try:
-            return common.attempt(lambda: self._once(url, data), self.state,
-                                  min_seconds=self.ctx.min_seconds, clock=self.clock,
-                                  sleep=self.sleep, rand=self.rand)
-        except common.Stop as stop:            # still throttled after the retries
-            raise CompanyProblem(f"still asking to slow down: {stop.detail}") from None
+        return common.attempt(lambda: self._once(url, data), self.state,
+                              min_seconds=self.ctx.min_seconds, clock=self.clock,
+                              sleep=self.sleep, rand=self.rand)
 
     def json(self, url: str, data: bytes | None = None) -> object:
         body = self.text(url, data)
@@ -295,8 +296,8 @@ class Fetcher:
             raise CompanyProblem(f"unreadable answer from {url}") from None
 
     def _once(self, url: str, data: bytes | None) -> str:
-        """One request. The pause is per site: each company (or the job board it uses) is
-        its own host, so a request to one never waits for another."""
+        """One request. The pause is per site (host): a company's own site and the job
+        board it uses never wait for each other."""
         host = urllib.parse.urlparse(url).netloc
         last = self.state.setdefault("last_by_host", {}).get(host, 0.0)
         wait = last + self.ctx.min_seconds - self.clock()
@@ -310,14 +311,16 @@ class Fetcher:
         except (OSError, ValueError) as error:
             status, body = None, str(error)
         self.state["last_request_at"] = self.state["last_by_host"][host] = self.clock()
-        (self.ctx.folder / f"{PROVIDER}-{self.state['requests']}.txt").write_text(
+        (self.ctx.folder / f"{self.ctx.provider}-{self.state['requests']}.txt").write_text(
             body or "", encoding="utf-8")
         common.save_state(self.ctx, self.state)
         retry_after = common.parse_retry_after(rest[0] if rest else None, self.clock())
         if common.soft_status(status, retry_after):
             raise common.Throttle(f"{status} from {url}", retry_after)
         if status is None:
-            raise CompanyProblem(f"no answer from {url}: {body}", answered=False)
+            raise CompanyProblem(f"no answer from {url}: {body}", pause=True)
+        if status >= 500:
+            raise CompanyProblem(f"{status} from {url}", pause=True)
         if status != 200:
             raise CompanyProblem(f"{status} from {url}")
         return body
@@ -634,6 +637,8 @@ DETAILS: dict[str, Callable[[dict, Fetcher], None]] = {
     "fullstack": _fullstack_detail, "howdy": _howdy_detail}
 
 
+
+
 # ── drafts ────────────────────────────────────────────────────────────────
 
 HINTS = ("site_work_mode", "site_remote", "site_seniority", "site_job_type", "site_department",
@@ -641,19 +646,18 @@ HINTS = ("site_work_mode", "site_remote", "site_seniority", "site_job_type", "si
          "site_english", "site_form_questions", "site_list_text")
 
 
-def _draft(company: Company, job: dict, ctx: common.Context) -> dict:
+def _draft(job: dict, ctx: common.Context, company: Company) -> dict:
     draft = {
-        "provider": PROVIDER, "external_id": f"{company.key}:{job['id']}", "url": job["url"],
+        "provider": ctx.provider, "external_id": job["id"], "url": job["url"],
         "title": job["title"] or None, "company": job.get("company") or company.name,
         "location": job.get("location"), "country": ctx.country,
         "posted_at": job.get("posted_at"), "description": job.get("description") or "",
         "seniority": None, "contract_type": None,
-        # What the site states (hints for the agent's reading, never imported as they are):
-        "site_network": company.name,
-        # The agent's reading (see providers/talent-networks.md):
+        # The agent's reading (see the company's provider file):
         "work_mode": None, "work_mode_detail": None, "language": None, "flags": [],
         "published_salary": None,
     }
+    # What the site states (hints for the agent's reading, never imported as they are):
     draft.update({k: job[k] for k in HINTS if job.get(k) not in (None, "", [])})
     return draft
 
@@ -661,111 +665,112 @@ def _draft(company: Company, job: dict, ctx: common.Context) -> dict:
 # ── the reader ────────────────────────────────────────────────────────────
 
 def read(paths: Paths, run_id: int, title: str, location: str | None = None, *,
-         place_words: str | None = None, get: Getter = http_get,
-         clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
-         rand: Callable[[], float] = random.random,
-         companies: tuple[Company, ...] = COMPANIES) -> dict:
-    """Match one title against every company's open jobs (each list read once per run)
-    and write the drafts of the new postings open to the profile's country. `location`
-    is not used: the companies hire remotely across countries."""
+         company: str | Company, place_words: str | None = None, get: Getter | None = None,
+         clock: Callable[[], float] = time.time, sleep: Callable[[float], None] | None = None,
+         rand: Callable[[], float] = random.random) -> dict:
+    """Match one title against one talent network's open jobs (its list read once per
+    run) and write the drafts of the new postings open to the profile's country.
+    `location` is not used: the companies hire remotely across countries."""
+    get = get or http_get              # looked up at call time (tests replace it)
+    sleep = sleep or time.sleep
+    which = company if isinstance(company, Company) else BY_KEY.get(company)
+    if which is None:
+        raise JobTrackerError("no_reader", f"'{company}' is not a talent network")
     title = " ".join((title or "").split())
     if not title:
         raise JobTrackerError("invalid_title", "give the title to search with --title")
     with db.session(paths) as conn:
-        ctx = common.context(conn, paths, run_id, PROVIDER, LABEL, now=clock())
-    places, regions = country_words(paths, ctx.country, place_words)
+        ctx = common.context(conn, paths, run_id, which.key, which.name, now=clock())
+    places, regions = country_words(paths, which.key, ctx.country, place_words)
     ctx.folder.mkdir(parents=True, exist_ok=True)
-    lock = common.lock(ctx, LABEL, clock())
+    lock = common.lock(ctx, which.name, clock())
     try:
         if common.already_done(ctx, title):
-            return common.done_summary(PROVIDER, title)
-        return _read(paths, ctx, title, places, regions, companies, get, clock, sleep, rand)
+            return common.done_summary(which.key, title)
+        return _read(paths, ctx, which, title, places, regions, get, clock, sleep, rand)
     finally:
         lock.unlink(missing_ok=True)
 
 
-def _list_path(ctx: common.Context, company: Company) -> Path:
-    return ctx.folder / f"{PROVIDER}-list-{company.key}.json"
+def _list_path(ctx: common.Context) -> Path:
+    return ctx.folder / f"{ctx.provider}-list.json"
 
 
-def _read(paths: Paths, ctx: common.Context, title: str, places: list[str],
-          regions: list[str], companies: tuple[Company, ...], get: Getter,
-          clock: Callable[[], float], sleep: Callable[[float], None],
-          rand: Callable[[], float]) -> dict:
+def _read(paths: Paths, ctx: common.Context, company: Company, title: str,
+          places: list[str], regions: list[str], get: Getter, clock: Callable[[], float],
+          sleep: Callable[[float], None], rand: Callable[[], float]) -> dict:
     state = common.load_state(ctx)
     handled = set(state["job_ids"])
-    summary: dict = {"provider": PROVIDER, "title": title, "requests": 0, "companies": [],
-                     "companies_failed": [], "cards": 0, "other_title": 0,
-                     "other_country": 0, "outside_window": 0, "duplicate_in_run": 0,
-                     "already_seen": 0, "new": 0, "capped": False, "unreadable": [],
-                     "drafts_path": None, "stopped": None, "title_problem": None,
-                     "title_retries": 0}
+    summary: dict = {"provider": ctx.provider, "title": title, "requests": 0, "jobs": 0,
+                     "from": None, "cards": 0, "other_title": 0, "other_country": 0,
+                     "outside_window": 0, "duplicate_in_run": 0, "already_seen": 0,
+                     "new": 0, "capped": False, "unreadable": [], "drafts_path": None,
+                     "stopped": None, "title_problem": None, "title_retries": 0,
+                     "site_may_have_changed": False}
     drafts: list[dict] = []
     seen: list[dict] = []
     since = date.fromisoformat(ctx.since)
     fetch = Fetcher(ctx, state, summary, get, clock, sleep, rand)
-    unanswered = 0
-
-    for company in companies:
-        path = _list_path(ctx, company)
-        report = {"company": company.name, "jobs": 0, "matched": 0, "new": 0}
-        try:
-            if path.is_file():
-                jobs = json.loads(path.read_text(encoding="utf-8"))
-                report["from"] = "kept list"
-            else:
-                jobs = READERS[company.kind](company, fetch, places[0] if places else None)
-                path.write_text(json.dumps(jobs, ensure_ascii=False), encoding="utf-8")
-        except CompanyProblem as problem:
-            unanswered += 0 if problem.answered else 1
-            summary["companies_failed"].append({"company": company.name,
-                                                "detail": problem.detail})
+    path = _list_path(ctx)
+    try:
+        if path.is_file():
+            jobs = json.loads(path.read_text(encoding="utf-8"))
+            summary["from"] = "kept list"
+        else:
+            jobs = READERS[company.kind](company, fetch, places[0] if places else None)
+            path.write_text(json.dumps(jobs, ensure_ascii=False), encoding="utf-8")
+            summary["from"] = "site"
+    except common.Stop as stop:                   # still asking to slow down
+        summary["stopped"] = common.stopped(stop)
+        jobs = []
+    except CompanyProblem as problem:
+        if problem.pause:                         # no answer or a server error: a pause
+            summary["stopped"] = common.stopped(common.Stop("throttled", problem.detail))
+        else:                                     # not what the reader expects
+            summary["stopped"] = common.stopped(common.Stop("error", problem.detail))
+            summary["site_may_have_changed"] = True
+        jobs = []
+    summary["jobs"] = len(jobs)
+    for job in jobs:
+        summary["cards"] += 1
+        if not common.title_matches(title, job.get("title") or ""):
+            summary["other_title"] += 1
             continue
-        report["jobs"] = len(jobs)
-        for job in jobs:
-            summary["cards"] += 1
-            if not common.title_matches(title, job.get("title") or ""):
-                summary["other_title"] += 1
+        key = str(job["id"])
+        if key in handled:
+            summary["duplicate_in_run"] += 1
+            continue
+
+        def old(job: dict = job) -> bool:
+            return bool(job.get("posted_at")) and date.fromisoformat(job["posted_at"]) < since
+        if old():
+            summary["outside_window"] += 1
+            continue
+        if job.get("description") is None and job.get("detail") and key not in ctx.known:
+            try:
+                DETAILS[company.kind](job, fetch)
+            except (CompanyProblem, common.Stop) as problem:
+                summary["unreadable"].append({"url": job["url"], "detail": problem.detail})
+                if isinstance(problem, common.Stop):   # asking to slow down: pause here
+                    summary["stopped"] = common.stopped(problem)
+                    break
                 continue
-            report["matched"] += 1
-            key = f"{company.key}:{job['id']}"
-            if key in handled:
-                summary["duplicate_in_run"] += 1
-                continue
-            def old(job: dict = job) -> bool:
-                return bool(job.get("posted_at")) and date.fromisoformat(job["posted_at"]) < since
-            if old():
+            if old():                     # its date was only on its own page
                 summary["outside_window"] += 1
                 continue
-            if job.get("description") is None and job.get("detail") and key not in ctx.known:
-                try:
-                    DETAILS[company.kind](job, fetch)
-                except CompanyProblem as problem:
-                    summary["unreadable"].append({"url": job["url"], "detail": problem.detail})
-                    continue
-                if old():                     # its date was only on its own page
-                    summary["outside_window"] += 1
-                    continue
-            codes = job.get("codes")
-            open_here = ((ctx.country or "").upper() in codes) if codes else \
-                open_to_country(list(job.get("places") or []), places, regions)
-            if not open_here:
-                summary["other_country"] += 1
-                continue
-            handled.add(key)
-            state["job_ids"].append(key)
-            if key in ctx.known:
-                seen.append({"external_id": key, "posted_at": job.get("posted_at")})
-                continue
-            if len(drafts) >= ctx.max_results:
-                summary["capped"] = True
-                break
-            drafts.append(_draft(company, job, ctx))
-            report["new"] += 1
-        summary["companies"].append(report)
-
-    if unanswered and not summary["companies"]:
-        # Nothing answered at all (the network, most likely): a pause, never a closure.
-        summary["stopped"] = common.stopped(common.Stop(
-            "throttled", f"no company answered ({summary['companies_failed'][0]['detail']})"))
+        codes = job.get("codes")
+        open_here = ((ctx.country or "").upper() in codes) if codes else \
+            open_to_country(list(job.get("places") or []), places, regions)
+        if not open_here:
+            summary["other_country"] += 1
+            continue
+        handled.add(key)
+        state["job_ids"].append(key)
+        if key in ctx.known:
+            seen.append({"external_id": key, "posted_at": job.get("posted_at")})
+            continue
+        if len(drafts) >= ctx.max_results:
+            summary["capped"] = True
+            break
+        drafts.append(_draft(job, ctx, company))
     return common.finish(paths, ctx, state, summary, drafts, seen, title, now=clock())

@@ -25,8 +25,12 @@ READERS = {"linkedin": "jobtracker.core.readers.linkedin",
            "getonbrd": "jobtracker.core.readers.getonbrd",
            "computrabajo": "jobtracker.core.readers.computrabajo",
            "remoterocketship": "jobtracker.core.readers.remoterocketship",
-           "talent-networks": "jobtracker.core.readers.talent_networks",
            "agentic-search": "jobtracker.core.readers.agentic_search"}
+# Talent networks: one provider each, all read by one module (core/readers/talent_networks.py).
+TALENT_NETWORKS = ("fullstack", "jobsity", "howdy", "talently", "beon", "coderio",
+                   "bluecoding", "silverdev", "devsavant", "ioet", "vairix", "wizeline",
+                   "azumo")
+READERS.update({key: "jobtracker.core.readers.talent_networks" for key in TALENT_NETWORKS})
 SALARY_READERS = {"glassdoor": "jobtracker.core.readers.glassdoor:salary",
                   "indeed": "jobtracker.core.readers.salary_sources:indeed",
                   "computrabajo": "jobtracker.core.readers.salary_sources:computrabajo",
@@ -37,8 +41,8 @@ COMPANY_SALARIES = ("glassdoor",)     # salary readers that also read one compan
 OPTIONS = {"glassdoor": {"search_url": "search_url_given"},
            "greenhouse": {"found": "found", "place_words": "place_words"},
            "remoterocketship": {"found": "found"},
-           "talent-networks": {"place_words": "place_words"},
            "agentic-search": {"found": "found"}}
+OPTIONS.update({key: {"place_words": "place_words"} for key in TALENT_NETWORKS})
 
 
 def _private_reader(provider_id: str, paths: Paths) -> ModuleType | None:
@@ -81,8 +85,10 @@ def read(provider_id: str, paths: Paths, run_id: int, title: str,
         if name not in allowed:
             raise JobTrackerError(
                 "invalid_option", f"'{provider_id}' does not take --{name.replace('_', '-')}")
-    return import_module(module_name).read(
-        paths, run_id, title, location, **{allowed[name]: value for name, value in given.items()})
+    keywords = {allowed[name]: value for name, value in given.items()}
+    if provider_id in TALENT_NETWORKS:
+        keywords["company"] = provider_id
+    return import_module(module_name).read(paths, run_id, title, location, **keywords)
 
 
 def salary(provider_id: str, paths: Paths, title: str | list[str],

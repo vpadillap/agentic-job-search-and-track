@@ -84,7 +84,19 @@ private providers. Today:
 | getonbrd | `getonbrd.com` |
 | computrabajo | `computrabajo.com` and its country sites (`pe.computrabajo.com`…) |
 | remoterocketship | `remoterocketship.com` |
-| talent-networks | the talent networks' own sites (`fullstack.com`, `jobsity.com`, `howdylatam.com`, `talently.tech`, `beon.tech`, `coderio.com`, `bluecoding.com`, `silver.dev`, `ioet.com`, `vairix.com`, `wizeline.com`, `wizeline.ai`, `azumo.com`) |
+| fullstack | `fullstack.com` |
+| jobsity | `jobsity.com` |
+| howdy | `howdylatam.com` |
+| talently | `talently.tech` |
+| beon | `beon.tech` |
+| coderio | `coderio.com` |
+| bluecoding | `bluecoding.com` |
+| silverdev | `silver.dev` |
+| devsavant | `devsavant.com` |
+| ioet | `ioet.com` |
+| vairix | `vairix.com` |
+| wizeline | `wizeline.com`, `wizeline.ai` |
+| azumo | `azumo.com` |
 
 ### Job boards without a provider file
 
