@@ -5,6 +5,16 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-22 · indeed-sign-in-is-a-pause
+
+Fixed
+- Indeed is no longer closed for the whole search when it shows its sign-in page instead of results. That page is Indeed asking a visitor to slow down: it comes and goes (5 of 27 pages in one search, with normal pages right after). Now the agent waits and loads the page again, and if it stays, Indeed pauses (15 minutes, then 30) and the same search goes on.
+- The same page on one of a title's extra searches is also waited out instead of ending that title at once.
+
+Providers: none
+Offers: none
+Action: a search still open in which Indeed was closed for a sign-in page can go on: ask the agent to continue it.
+
 ## 2026-12-21 · never-close-on-throttle
 
 Fixed

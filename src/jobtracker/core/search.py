@@ -27,7 +27,9 @@ SKIP_REASONS = (
     "blocked", "not_searched", "other_country", "throttled",
 )
 COOLDOWN_MINUTES = (15, 30)   # a provider's first cool-down in a run, and every later one
-OLD_CLOSURE = "throttled again after"   # how runs before 2026-12-21 closed a provider
+# How earlier versions closed a provider for what is now only a pause: its throttles
+# (before 2026-12-21), Indeed's sign-in page (before 2026-12-22).
+OLD_CLOSURES = ("throttled again after", "a sign-in page (")
 SITE_HOST = re.compile(r"(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}")
 QUESTION_KINDS = ("text", "long_text", "choice", "multi_choice", "number", "yes_no", "file")
 DUPLICATE_DAYS = 7   # publication dates this close make a same company+title a possible duplicate
@@ -417,11 +419,11 @@ def record_cooldown(conn: sqlite3.Connection, run_id: int, provider_id: str,
 
 
 def reopen_after_throttles(conn: sqlite3.Connection, run_id: int, provider_id: str) -> bool:
-    """Open again a provider that an earlier version closed for its throttles."""
+    """Open again a provider that an earlier version closed for what now only pauses it."""
     items = _run_providers(_run_row(conn, run_id))
     for item in items:
         if item["id"] == provider_id and item["status"] == "failed" \
-                and str(item.get("detail") or "").startswith(OLD_CLOSURE):
+                and str(item.get("detail") or "").startswith(OLD_CLOSURES):
             item.update(status="pending", reason=None, detail=None)
             _save_run_providers(conn, run_id, items)
             bump_changes(conn)

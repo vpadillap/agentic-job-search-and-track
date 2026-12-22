@@ -36,6 +36,9 @@ JOBCARDS = 'window.mosaic.providerData["mosaic-provider-jobcards"]'
 # Security checks that do not clear are throttles (common.CHALLENGE_TITLES); these pages
 # are hard blocks.
 BLOCK_MARKERS = ("Blocked", "Attention Required", "Access denied")
+# A sign-in page instead of results is Indeed slowing a logged-out visitor down, not a
+# block: it comes and goes within the same run (2026-12-21: 5 of 27 search pages, the
+# next one in a fresh session answered normally), so it is a throttle.
 SIGN_IN_MARKERS = ("Iniciar sesión", "Sign in", "Cuentas Indeed", "Indeed Accounts")
 # Indeed's job types that say the contract type clearly; anything else is left to the agent.
 CONTRACT_TYPES = {"tiempo completo": "full-time", "full-time": "full-time",
@@ -273,12 +276,12 @@ def read(paths: Paths, run_id: int, title: str, location: str | None = None, *,
 
 def _blocked(status: int | None, title: str) -> tuple[bool, str] | None:
     """Why a page is not results, and whether it is a throttle (soft: 429, a security
-    check that did not clear) rather than a hard block (403, a block page, a sign-in
+    check that did not clear, a sign-in page) rather than a hard block (403, a block
     page); None when it is results."""
     if status == 403 or any(marker in title for marker in BLOCK_MARKERS):
         return False, f"{status} '{title}'"
     if any(marker in title for marker in SIGN_IN_MARKERS):
-        return False, f"a sign-in page ('{title}') instead of results"
+        return True, f"a sign-in page ('{title}') instead of results"
     if common.soft_status(status) or common.is_challenge(title):
         return True, f"{status} '{title}'"
     return None
@@ -365,9 +368,9 @@ def _read(paths: Paths, ctx: common.Context, title: str, location: str | None,
                     page.html, encoding="utf-8")
                 common.save_state(ctx, state)
                 blocked = _blocked(page.status, page.title)
-                if blocked and first:
+                if blocked and (first or blocked[0]):
                     soft, why = blocked
-                    if soft:
+                    if soft:   # on any variant: waited out and loaded again
                         raise common.Throttle(f"{why} on {url}")
                     raise common.Stop("blocked", f"{why} on {url}")
                 return page
@@ -384,7 +387,14 @@ def _read(paths: Paths, ctx: common.Context, title: str, location: str | None,
                         "changed")
                 return page
 
-            page = common.retry_title(load, summary)
+            try:
+                page = common.retry_title(load, summary)
+            except common.Stop as stop:
+                if number == 0 or stop.reason != "throttled":
+                    raise
+                # a later variant still throttled after its retries: only the title ends
+                summary["ended_early"] = f"{name}: {stop.detail}"
+                break
             blocked = _blocked(page.status, page.title)
             if blocked:   # later variants only: not a block, the title ends here
                 summary["ended_early"] = f"{name}: {blocked[1]}"

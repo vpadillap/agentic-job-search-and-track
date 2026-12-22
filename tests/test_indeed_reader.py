@@ -323,10 +323,52 @@ def test_a_security_check_that_stays_is_a_cool_down(workspace, run, fake):
     assert read(workspace, run, fake)["stopped"] is None      # the same run goes on
 
 
+SIGN_IN = (200, "<html></html>", "Iniciar sesión | Cuentas Indeed")
+
+
+def test_a_sign_in_page_is_waited_out_like_a_throttle(workspace, run, fake):
+    fake.pages["relevance"] = [SIGN_IN, page(card("s1"))]
+    summary = read(workspace, run, fake)
+    assert summary["stopped"] is None and summary["new"] == 1
+    assert 10 <= fake.times[1] - fake.times[0] <= 20
+
+
+def test_a_sign_in_page_that_stays_pauses_indeed_without_closing_it(workspace, run, fake):
+    fake.pages["relevance"] = SIGN_IN
+    summary = read(workspace, run, fake)
+    assert summary["stopped"]["reason"] == "throttled"
+    with db.session(workspace) as conn:
+        provider = next(p for p in search.summary(conn, run["run_id"])["providers"]
+                        if p["id"] == "indeed")
+    assert provider["status"] == "pending" and provider["cooldown_until"]
+    fake.now += 15 * 60
+    fake.pages["relevance"] = page(card("s2"))
+    assert read(workspace, run, fake)["new"] == 1               # the same run goes on
+
+
+def test_a_sign_in_page_on_a_later_variant_is_waited_out(workspace, run, fake):
+    fake.pages["relevance"] = page(card("v1"), total=30)
+    fake.pages["date"] = [SIGN_IN, page(card("v2"))]
+    summary = read(workspace, run, fake)
+    assert summary["ended_early"] is None and summary["new"] == 2
+
+
+def test_indeed_closed_for_a_sign_in_page_is_opened_again(workspace, run, fake):
+    with db.session(workspace) as conn:
+        search.record_provider(conn, run["run_id"], "indeed", "failed", "blocked",
+                               "a sign-in page ('Iniciar sesión | Cuentas Indeed') instead "
+                               "of results on https://pe.indeed.com/jobs?q=SDET")
+    fake.pages["relevance"] = page(card("r1"), total=1)
+    assert read(workspace, run, fake)["new"] == 1
+    with db.session(workspace) as conn:
+        provider = next(p for p in search.summary(conn, run["run_id"])["providers"]
+                        if p["id"] == "indeed")
+    assert provider["status"] == "pending"
+
+
 @pytest.mark.parametrize("answer,reason", [
     ((403, "<html></html>", "Blocked - Indeed.com"), "blocked"),
     ((200, "<html></html>", "Attention Required! | Cloudflare"), "blocked"),
-    ((200, "<html></html>", "Iniciar sesión | Cuentas Indeed"), "blocked"),
 ])
 def test_stops_on_the_first_page(workspace, run, fake, answer, reason):
     fake.pages["relevance"] = answer
