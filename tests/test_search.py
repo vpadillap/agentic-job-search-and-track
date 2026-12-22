@@ -153,6 +153,23 @@ def test_a_failing_provider_does_not_fail_the_run(searchable, cli, write_json):
     assert beta["last_status"] == "failed" and beta["last_error"] == "timeout"
 
 
+
+def test_an_open_search_still_shows_how_each_site_went(searchable, cli, write_json):
+    first = start(cli)
+    _, _, _ = cli("run", "finish", str(first["run_id"]))      # every site not searched
+    _, providers, _ = cli("providers", "list")
+    alpha = next(p for p in providers["providers"] if p["id"] == "alpha")
+    assert (alpha["last_status"], alpha["last_error"]) == ("skipped", "not_searched")
+    later = start(cli)                                        # left open
+    cli("run", "provider", str(later["run_id"]), "alpha", "--status", "ok")
+    cli("run", "provider", str(later["run_id"]), "beta", "--status", "failed", "--reason",
+        "error", "--detail", "timeout")
+    _, providers, _ = cli("providers", "list")
+    listed = {p["id"]: p for p in providers["providers"]}
+    assert (listed["alpha"]["last_status"], listed["alpha"]["last_error"]) == ("ok", None)
+    assert listed["alpha"]["last_run_at"] == later["started_at"]
+    assert (listed["beta"]["last_status"], listed["beta"]["last_error"]) == ("failed", "timeout")
+
 # ── identity and memory ───────────────────────────────────────────────────
 
 def test_same_url_twice_in_a_run_is_one_posting(searchable, cli, write_json):

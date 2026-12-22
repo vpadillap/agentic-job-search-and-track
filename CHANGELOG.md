@@ -5,6 +5,15 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-22 · panel-provider-status
+
+Fixed
+- The Profile & agent board showed how each job site went in the last search that was closed, so a search left open (as most are, while you continue it later) never updated it: every site could say "skipped" with an old date. It now shows each site's result from the newest search that has one, open or closed.
+
+Providers: none
+Offers: none
+Action: none.
+
 ## 2026-12-22 · split-talent-networks
 
 Changed

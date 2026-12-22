@@ -319,6 +319,7 @@ def with_state(conn) -> list[dict[str, object]]:
     repository never runs without the user's choice.
     """
     state = {row["provider_id"]: row for row in conn.execute("SELECT * FROM providers_state")}
+    latest = _latest_results(conn)
     switched = {row["entity_id"]: row["created_at"] for row in conn.execute(
         "SELECT entity_id, MAX(created_at) AS created_at FROM events"
         " WHERE entity_type = 'provider' AND kind IN ('enabled', 'disabled')"
@@ -326,15 +327,38 @@ def with_state(conn) -> list[dict[str, object]]:
     result = []
     for provider in list_providers():
         row = state.get(str(provider["id"]))
+        last = latest.get(str(provider["id"])) or {
+            "last_status": row["last_status"] if row else None,
+            "last_error": row["last_error"] if row else None,
+            "last_run_at": row["last_run_at"] if row else None}
         result.append({
             **provider,
             "enabled": bool(row["enabled"]) if row else False,
             "switched_at": switched.get(str(provider["id"])),
-            "last_status": row["last_status"] if row else None,
-            "last_error": row["last_error"] if row else None,
-            "last_run_at": row["last_run_at"] if row else None,
+            **last,
         })
     return result
+
+
+def _latest_results(conn) -> dict[str, dict[str, object]]:
+    """Each provider's result in the newest search that has one (ok, failed, skipped),
+    finished or still open: a search left open still says how each site went. The date
+    is when the search finished, or when it started while it is open."""
+    import json
+
+    found: dict[str, dict[str, object]] = {}
+    for run in conn.execute("SELECT providers, started_at, finished_at FROM search_runs"
+                            " WHERE is_demo = 0 ORDER BY id DESC"):
+        for item in json.loads(run["providers"] or "[]"):
+            key = str(item.get("id"))
+            if key in found or item.get("status") not in ("ok", "failed", "skipped"):
+                continue
+            found[key] = {
+                "last_status": item["status"],
+                "last_error": None if item["status"] == "ok"
+                else item.get("detail") or item.get("reason"),
+                "last_run_at": run["finished_at"] or run["started_at"]}
+    return found
 
 
 def salary_sources(country: str | None) -> list[dict[str, object]]:
