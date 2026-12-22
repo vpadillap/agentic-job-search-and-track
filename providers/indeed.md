@@ -114,9 +114,9 @@ said so).
   6. last 3 days (`fromage=3`), when the window is longer.
 - It stops when 60 postings are reached, when it has met as many postings as
   Indeed's own total for the search, or when two variants in a row show
-  nothing new. A sign-in or security page on a variant after the first ends
-  the title (`ended_early` in the summary), not Indeed: the next titles are
-  still read.
+  nothing new. A sign-in or security page on a variant after the first is
+  waited out and loaded again; if it stays, it ends the title (`ended_early`
+  in the summary), not Indeed: the next titles are still read.
 - `fromage`, the posting age: the smallest of 1, 3, 7, or 14 days that covers
   the run's window (more than 14 days uses 14; the import drops older
   postings).
@@ -241,7 +241,14 @@ cool-down after a refusal (15, 30, then 60 minutes), kept in
 
 - the **first** page of a title answers 429, or its title is a security
   check that did not clear ("Security Check", "Verificación de seguridad",
-  "Un momento…", "Just a moment…").
+  "Un momento…", "Just a moment…");
+- a search page is a **sign-in page** ("Iniciar sesión | Cuentas Indeed")
+  instead of results, on any variant. Indeed sends a logged-out visitor
+  there now and then when it wants them to slow down: on 2026-12-21, 5 of 27
+  search pages, each between normal ones, and the next page in a fresh
+  session answered normally. It never meant Indeed was closed, so it is
+  waited out like a 429 (it was a hard block until 2026-12-22, and a run that
+  Indeed left closed for it opens again by itself).
 
 The reader waits and retries as stated in "Limits and etiquette". When the
 throttle does not clear, it ends the call with `stopped.reason: throttled`
@@ -257,12 +264,12 @@ rest of the run, keeps what was already read, records Indeed as failed for
 the run, and refuses later calls in that run (`provider_stopped`) when:
 
 - the **first** page of a title answers 403, or its title is a block page
-  ("Blocked - Indeed.com", "Attention Required!"), or a sign-in page
-  appears instead of results: reason `blocked`;
+  ("Blocked - Indeed.com", "Attention Required!"): reason `blocked`;
 - the browser itself fails: reason `error`.
 
-On a later variant of a title, a block, throttle, or sign-in page only ends
-that title.
+On a later variant of a title, a block page only ends that title; a
+throttle or sign-in page is retried first and ends the title only if it
+stays.
 
 A search page whose job-card data has no postings simply has no results for
 that title.
