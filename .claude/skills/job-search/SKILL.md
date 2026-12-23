@@ -197,10 +197,22 @@ Posting record (JSON object; `null` or omit what the site does not show):
 | `seniority` | as stated (Senior, Semi Senior, Junior…) |
 | `posted_at` or `posted_ago` | an absolute date, or exactly what the site shows ("hace 2 días", "2 days ago"); the CLI converts it |
 | `description` | verbatim, complete, never summarized or translated |
-| `published_salary` | only when the posting states it: `{min, max, currency, period, basis}` |
+| `published_salary` | only when the posting states a pay figure: `{min, max, currency, period, basis}`; the period may be corrected from the amount (below) |
 | `language` | language of the posting (es, en…) |
 | `flags` | doubts to show the user (see `batch-worker.md`) |
 | `form_questions` | only if visible without starting an application: `[{text, kind, options, required}]` |
+
+**The salary's period.** The amounts and currency are always what the posting
+states. Its period is also what it states, except when the amount makes that
+period impossible for the job and its country, and makes another one plain:
+for example "S/ 3,500–5,500 per hour" on a Peruvian office job is a monthly
+salary (no such job pays that per hour, and it is a usual monthly range).
+Then record the plain period and add a flag saying what the posting states
+and why you corrected it (in the panel language), for example "The site says
+per hour; recorded as monthly, the amount is a monthly salary". When two
+periods remain possible, or the figure is a placeholder ("S/ 1", "1–100"),
+record no salary and flag it, as before. Never change the amounts or the
+currency.
 
 The same job on two sites is two postings. The panel marks them as possible
 duplicates and the user picks the site; do not merge or drop either.

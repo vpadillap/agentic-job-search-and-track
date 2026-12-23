@@ -188,7 +188,7 @@ Your reading of each draft:
 | work_mode_detail | how the posting describes the arrangement when it says more than the mode (days on site, area), in its language, at most 200 characters; `null` otherwise |
 | language | the posting's language (almost always `es`) |
 | flags | doubts for the user, in the panel language; a job type that is not full-time or part-time (from `site_contract`, for example "Contrato temporal"); a work-mode disagreement |
-| published_salary | from `site_salary` or a figure in the description: `{min, max, currency, period, basis}`; Peruvian postings are usually monthly in PEN, but write only what the posting says; `null` when nothing is stated |
+| published_salary | from `site_salary` or a figure in the description: `{min, max, currency, period, basis}`; Peruvian postings are usually monthly in PEN, but write only what the posting says (a period its amount makes impossible is corrected as the job-search skill says, with a flag); `null` when nothing is stated |
 
 ## Application form questions
 
