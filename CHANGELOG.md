@@ -5,6 +5,15 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-23 · getonbrd-salary-currency
+
+Fixed
+- Get on Board salaries are kept now. Its job data gives the range without the currency, so the agent could not record it and the salary was lost (also in your tracked jobs). Each posting's own page does state it (for example USD per month, gross): the agent now reads it there and keeps the salary.
+
+Providers: none
+Offers: none
+Action: none for new searches. Postings stored before this keep their note about the missing currency.
+
 ## 2026-12-22 · indeed-republished-dates
 
 Fixed

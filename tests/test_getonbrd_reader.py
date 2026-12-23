@@ -2,6 +2,7 @@
 API answers. No test reaches Get on Board."""
 from __future__ import annotations
 
+import html
 import json
 import urllib.parse
 from datetime import datetime, timedelta
@@ -48,6 +49,7 @@ class FakeGet:
         self.country: list[list[dict]] = [[]]
         self.remote: list[list[dict]] = [[]]
         self.overrides: list[tuple[int, str]] = []
+        self.pages: dict[str, tuple] = {}         # posting pages by address
         self.urls: list[str] = []
         self.times: list[float] = []
         self.now = 1_000.0
@@ -57,6 +59,8 @@ class FakeGet:
         self.times.append(self.now)
         if self.overrides:
             return self.overrides.pop(0)
+        if "/api/" not in url:
+            return self.pages.get(url, (404, "not found"))
         query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         pages = self.remote if "remote" in query else self.country
         page = int(query["page"][0])
@@ -72,7 +76,19 @@ class FakeGet:
 
     def queries(self) -> list[dict]:
         return [{k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
-                 .items()} for u in self.urls]
+                 .items()} for u in self.urls if "/api/" in u]
+
+
+def posting_page(low: int = 3000, high: int = 4000, currency: str = "USD",
+                 unit: str = "MONTH", kind: str = "gross") -> tuple[int, str]:
+    """A fictional posting page: its JobPosting data and the page's own salary data."""
+    ld = {"@context": "https://schema.org", "@type": "JobPosting", "title": "Data Engineer",
+          "baseSalary": {"@type": "MonetaryAmount", "currency": currency, "value": {
+              "@type": "QuantitativeValue", "minValue": low, "maxValue": high,
+              "unitText": unit}}}
+    own = json.dumps({"salary": {"type": kind, "min": low, "max": high, "currency": currency}})
+    return 200, (f'<html><script type="application/ld+json">{json.dumps(ld)}</script>'
+                 f'<div data-props="{html.escape(own)}"></div></html>')
 
 
 @pytest.fixture
@@ -172,7 +188,7 @@ def test_the_cap(workspace, run, fake, monkeypatch):
     monkeypatch.setattr(getonbrd.common, "context", capped)
     summary = read(workspace, run, fake)
     assert summary["capped"] is True and summary["new"] == 2
-    assert len(fake.urls) == 1                     # the remote search is not run
+    assert len(fake.queries()) == 1                # the remote search is not run
 
 
 def test_a_stored_posting_is_seen(workspace, run, fake, cli, tmp_path):
@@ -194,7 +210,7 @@ def test_without_a_country_only_remote_from_anywhere(workspace, cli, fake):
     _, run, _ = cli("run", "start", "--days", "7")
     fake.remote = [[job("e1", remote="fully_remote", countries=["Remote"])]]
     summary = read(workspace, run, fake)
-    assert len(fake.urls) == 1 and fake.queries()[0]["remote"] == "true"
+    assert len(fake.queries()) == 1 and fake.queries()[0]["remote"] == "true"
     assert summary["new"] == 1 and "no country" in summary["note"]
 
 
@@ -203,7 +219,7 @@ def test_pacing(workspace, run, fake):
     read(workspace, run, fake)
     read(workspace, run, fake, title="Data Platform Engineer")
     gaps = [b - a for a, b in zip(fake.times, fake.times[1:], strict=False)]
-    assert len(fake.times) == 4 and all(gap >= 5 for gap in gaps), gaps
+    assert len(fake.times) == 5 and all(gap >= 5 for gap in gaps), gaps  # 4 API, 1 page
 
 
 def test_refused_requests_stop_get_on_board(workspace, run, fake):
@@ -287,3 +303,72 @@ def test_provider_file():
     for required in ("jt providers read getonbrd <run_id> --title", "--readings",
                      "remote=true", "Section 7.1", "24 hours", "salary currency not stated"):
         assert required in text, required
+
+
+# ── salary: the currency is on the posting's page ─────────────────────────
+
+def test_a_range_gets_its_currency_and_period_from_the_posting_page(workspace, run, fake):
+    fake.country = [[job("a1"), job("a2", salary=None)]]
+    fake.pages["https://www.getonbrd.com/jobs/a1"] = posting_page()
+    summary = read(workspace, run, fake)
+    with_range, without = drafts_of(summary)
+    assert with_range["published_salary"] == {"min": 3000, "max": 4000, "currency": "USD",
+                                              "period": "month", "basis": "gross"}
+    assert with_range["site_salary"]["currency"] == "USD"
+    assert without["published_salary"] is None
+    pages = [u for u in fake.urls if "/api/" not in u]
+    assert pages == ["https://www.getonbrd.com/jobs/a1"]      # only postings with a range
+    assert fake.times[fake.urls.index(pages[0])] - fake.times[0] >= 5    # paced
+
+
+@pytest.mark.parametrize("answer", [(404, "gone"), (200, "<html>no data</html>"),
+                                    posting_page(low=9000, high=9500)])
+def test_without_a_stated_currency_the_range_stays_a_hint(workspace, run, fake, answer):
+    fake.country = [[job("a1")]]
+    fake.pages["https://www.getonbrd.com/jobs/a1"] = answer
+    summary = read(workspace, run, fake)
+    draft, = drafts_of(summary)
+    assert draft["published_salary"] is None and draft["site_salary"]["currency"] is None
+    assert summary["salary_without_currency"] == 1 and summary["stopped"] is None
+
+
+def test_the_stated_salary_is_imported_without_the_agent_repeating_it(workspace, run, fake,
+                                                                      cli, tmp_path):
+    fake.country = [[job("a1")]]
+    fake.pages["https://www.getonbrd.com/jobs/a1"] = posting_page()
+    summary = read(workspace, run, fake)
+    readings = tmp_path / "r.json"
+    readings.write_text(json.dumps([{"external_id": "a1", "language": "es",
+                                     "work_mode": "hybrid"}]), encoding="utf-8")
+    code, report, _ = cli("postings", "import", str(run["run_id"]), summary["drafts_path"],
+                          "--readings", str(readings))
+    assert code == 0 and report["new"] == 1, report
+    code, listed, _ = cli("postings", "list", "--run", str(run["run_id"]))
+    posting, = listed["postings"]
+    assert posting["published_salary"]["currency"] == "USD"
+
+
+@pytest.mark.parametrize("url,accept", [
+    ("https://www.getonbrd.com/api/v0/search/jobs?query=x", "application/json"),
+    ("https://www.getonbrd.com/jobs/a1", "text/html")])   # a page answers 406 to JSON
+def test_each_request_asks_for_what_it_reads(monkeypatch, url, accept):
+    asked = {}
+
+    class Answer:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return b"{}"
+
+    def urlopen(request, timeout):
+        asked["accept"] = request.get_header("Accept")
+        return Answer()
+
+    monkeypatch.setattr(getonbrd.urllib.request, "urlopen", urlopen)
+    assert getonbrd.http_get(url)[0] == 200 and asked["accept"] == accept
