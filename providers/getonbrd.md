@@ -10,7 +10,7 @@ dependencies: []
 domains: [getonbrd.com]
 max_results_per_query: 60
 min_seconds_between_requests: 5
-last_verified: 2026-11-18
+last_verified: 2026-12-23
 ---
 
 # Get on Board
@@ -116,8 +116,19 @@ Hints in each draft, for you to read, never imported as they are:
 `site_remote` (`fully_remote`: from anywhere; `remote_local`: remote within
 some countries or regions, already filtered for the user's country; `hybrid`;
 `no_remote`), `site_seniority` ("Semi Senior"…), `site_modality` ("Full
-time"…), `site_salary` (`{min, max}` as the site gives them, **without
-currency**), `site_perks`, `site_category`.
+time"…), `site_salary` (`{min, max}` as the API gives them, with `currency`,
+`period`, and `basis` when the posting's page states them), `site_perks`,
+`site_category`.
+
+**Salary.** The API gives a posting's range without its currency, but the
+posting's public page states it in its structured data (`baseSalary`: USD,
+per month) and says whether it is gross. For each new posting with a range the
+reader opens that page once (paced like the API) and, when it states the
+currency, writes the draft's `published_salary` itself (`{min, max, currency,
+period, basis}`). Keep it: leave `published_salary` out of your reading for
+that draft, unless the description contradicts it (then set what the
+description says and flag the difference). When the page states no currency
+(`salary_without_currency` in the summary), `published_salary` stays `null`.
 
 Your reading of each draft:
 
@@ -126,8 +137,8 @@ Your reading of each draft:
 | work_mode | `remote` for `fully_remote` and `remote_local`; `hybrid` or `onsite` as the description says; check the description, which decides |
 | work_mode_detail | how the posting describes the arrangement when it says more than the mode (for example "remote, LatAm time zones"), close to its words, at most 200 characters |
 | language | the posting's language (`es`, `en`…) |
-| flags | in the panel language: "work mode not stated" when it applies; "salary currency not stated" when `site_salary` is set and the description does not say the currency; any other doubt |
-| published_salary | from `site_salary` when the description or the posting states the currency and period (Get on Board ranges are usually monthly, in USD or local currency; never assume): `{min, max, currency, period, basis}`; otherwise `null` with the flag |
+| flags | in the panel language: "work mode not stated" when it applies; "salary currency not stated" when `site_salary` is set without a currency and the description does not say it; any other doubt |
+| published_salary | leave it out when the draft has it (the reader read it from the posting's page); when the draft has none, from `site_salary` only if the description states the currency and period (never assume): `{min, max, currency, period, basis}`; otherwise `null` with the flag |
 
 ### Work mode
 
@@ -214,6 +225,8 @@ be read is listed in `unreadable` and the title goes on.
   "Full-Stack" roles. The reader keeps only matching titles (`other_title`).
 - The country filter leaves out postings remote from anywhere; the reader's
   second search brings them.
-- Salary ranges come without currency.
+- The API's salary ranges come without currency; the posting's page states it
+  (2026-12-23: USD per month, gross, on the three postings checked), so the
+  reader opens the page of each new posting with a range.
 - Postings are mostly from Chile, Mexico, Peru, Colombia, and remote; other
   countries may return few or none.
