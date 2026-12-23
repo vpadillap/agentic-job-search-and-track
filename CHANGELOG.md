@@ -5,6 +5,15 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-23 · salary-period-from-context
+
+Changed
+- A salary a site shows with an impossible period is kept now. Indeed and Glassdoor sometimes show a monthly range as "per hour" (for example "S/ 3,500–5,500 per hour"), and the agent used to record no salary. When the amount leaves no doubt, it now records the salary as monthly and adds a note saying what the site said. The amount and currency are never changed, and figures like "S/ 1" are still not taken as salaries.
+
+Providers: none
+Offers: none
+Action: none.
+
 ## 2026-12-23 · getonbrd-salary-currency
 
 Fixed

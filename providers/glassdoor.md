@@ -167,7 +167,7 @@ Your reading of each draft:
 | work_mode_detail | how the posting describes the arrangement when it says more than the mode, in the posting's language, close to its words, at most 200 characters; `null` otherwise |
 | language | the posting's language (`es`, `en`…) |
 | flags | doubts for the user, in the panel language: "work mode not stated" when it applies; a contract the description states when `contract_type` is empty; any other doubt |
-| published_salary | when the description or `site_salary` states a pay figure for this job: `{min, max, currency, period, basis}`; `null` otherwise. Glassdoor's estimated ranges on its own pages are not the posting's salary |
+| published_salary | when the description or `site_salary` states a pay figure for this job: `{min, max, currency, period, basis}` (a period its amount makes impossible, such as a monthly range shown "per hour", is corrected as the job-search skill says, with a flag); `null` otherwise. Glassdoor's estimated ranges on its own pages are not the posting's salary |
 
 ### Work mode
 

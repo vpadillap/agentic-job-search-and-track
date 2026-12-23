@@ -166,7 +166,7 @@ Your reading of each draft:
 | work_mode_detail | how the posting describes the arrangement when it says more than the mode, in the posting's language, close to its words, at most 200 characters; `null` otherwise |
 | language | the posting's language (`es`, `en`…) |
 | flags | doubts for the user, in the panel language: "work mode not stated" when it applies; the `job_types` when they are not clearly full-time, part-time, or contract; any other doubt |
-| published_salary | when the description or `salary_shown` states a pay figure for this job: `{min, max, currency, period, basis}`; Indeed Peru shows soles (`PEN`); `null` otherwise |
+| published_salary | when the description or `salary_shown` states a pay figure for this job: `{min, max, currency, period, basis}` (a period its amount makes impossible, such as a monthly range shown "per hour", is corrected as the job-search skill says, with a flag); Indeed Peru shows soles (`PEN`); `null` otherwise |
 
 The reader fills `contract_type` only when `job_types` says it plainly
 ("Tiempo completo"/"Full-time", "Medio tiempo"/"Part-time", "Contract",
