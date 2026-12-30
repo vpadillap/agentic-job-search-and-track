@@ -5,6 +5,15 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-30 · panel-fresh-files
+
+Fixed
+- After an update, the panel could keep showing its old screens even when you reloaded the page, because the browser reused its saved copy. The browser now checks for new files every time, so a normal reload is enough.
+
+Providers: none
+Offers: none
+Action: restart the panel once, then reload its page with Ctrl + Shift + R.
+
 ## 2026-12-30 · show-published-salary
 
 Fixed

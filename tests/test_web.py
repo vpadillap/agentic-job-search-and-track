@@ -27,6 +27,15 @@ def test_changes_before_setup_is_a_clear_error(home, client):
     assert response.json()["error"]["code"] == "not_initialized"
 
 
+def test_the_browser_checks_for_new_panel_files(home, client):
+    first = client.get("/static/boards/applications.js")
+    assert first.headers["cache-control"] == "no-cache"
+    again = client.get("/static/boards/applications.js",
+                       headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304
+    assert again.headers["cache-control"] == "no-cache"
+
+
 def test_cli_write_is_visible_to_the_running_panel(workspace, cli, client):
     assert client.get("/api/health").json()["initialized"] is True
     before = client.get("/api/changes").json()["counter"]
