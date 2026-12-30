@@ -155,6 +155,9 @@ def create_app() -> FastAPI:
         response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
+        if request.url.path.startswith("/static/"):
+            # The browser asks each time whether a file changed, so an update shows on reload.
+            response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
     @app.exception_handler(JobTrackerError)
