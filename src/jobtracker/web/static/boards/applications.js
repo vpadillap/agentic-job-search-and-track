@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { WorkModeEditor, workModeText } from '../components/work-mode.js';
 import { PostingDescription, PostingLink } from '../components/posting-description.js';
 import { ChanceCell, EstimatePanel } from '../components/estimate.js';
+import { publishedRange } from '../components/published-salary.js';
 
 const DOC_FILTERS = ['missingResume', 'proposedResume', 'sentResume', 'coverLetter', 'formUnanswered'];
 const DATE_FILTERS = ['any', '7', '30', '90', 'none'];
@@ -160,6 +161,7 @@ function AskedSuggested({ app }) {
   const current = app.salary && app.salary.status === 'suggested' ? app.salary : null;
   const suggested = snap || current;
   const asked = app.asked_salary;
+  const published = app.posting.published_salary;
   let diff = null;
   if (asked && suggested && asked.currency === suggested.currency && suggested.amount) {
     const pct = Math.round(((asked.amount - suggested.amount) / suggested.amount) * 100);
@@ -168,6 +170,7 @@ function AskedSuggested({ app }) {
   return html`<div class="stack">
     <span class="mono" style=${{ fontWeight: 600 }}>${asked ? fmt.money(asked.amount, asked.currency) : t('row.notApplied')}</span>
     <span class="small mono">${suggested ? t('row.suggested', { amount: fmt.money(suggested.amount, suggested.currency) }) : t('row.suggestedNone')}</span>
+    ${published && html`<span class="small mono published">${t('row.published', { range: publishedRange(t, fmt, published) })}</span>`}
     ${diff && html`<span class="small">${t('row.diff', { diff })}</span>`}
     ${offered && html`<span class="small mono offered">${t('row.offered', { amount: fmt.money(offered.amount, offered.currency) })}</span>`}
   </div>`;

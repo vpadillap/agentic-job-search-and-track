@@ -1051,6 +1051,31 @@ def test_salary_cell_shows_offered_and_the_suggestion_with_its_note(seeded, page
     expect(detail).to_contain_text(f"({offer})")
 
 
+def _publish(home, company, **published):
+    with db.session(home) as conn:
+        conn.execute("UPDATE postings SET published_salary = ? WHERE company = ? AND is_demo = 1",
+                     (json.dumps({"currency": "USD", "basis": "gross", **published}), company))
+
+
+def test_application_row_shows_the_published_salary(seeded, page):
+    _publish(seeded, "Finlima S.A.", min=1200, max=2000, period="month")
+    _publish(seeded, "Huaral Minerals", min=25, max=30, period="hour")
+    open_board(page, "applications")
+    expect(app_row(page, "Finlima S.A.").locator(".published")).to_have_text(
+        "published $1,200–2,000")
+    expect(app_row(page, "Huaral Minerals").locator(".published")).to_have_text(
+        "published $25–30 / hour")
+    expect(app_row(page, "Puna Energía").locator(".published")).to_have_count(0)
+
+
+def test_search_detail_shows_the_published_salary_without_a_suggestion(seeded, page):
+    _publish(seeded, "Nortia Seguros", min=24000, max=36000, period="year")
+    open_board(page)
+    row(page, "Nortia Seguros").get_by_role("button", name=re.compile("Show details")).click()
+    expect(page.locator(".detail .published-salary")).to_have_text(
+        "Published in the posting: $2,000–3,000 / month gross")
+
+
 # ── remove an application from tracking ───────────────────────────────────
 
 def test_removing_an_application_deletes_it_and_returns_the_posting(seeded, page):

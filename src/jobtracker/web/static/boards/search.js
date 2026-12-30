@@ -7,6 +7,7 @@ import * as Icon from '../components/icons.js';
 import { api } from '../api.js';
 import { WorkModeEditor } from '../components/work-mode.js';
 import { PostingDescription } from '../components/posting-description.js';
+import { offeredMonthly, PublishedInDetail } from '../components/published-salary.js';
 import { CoverageTag, CountryFilter, filterByCountry, defaultCountry, ALL, jobSites, SalarySourcesNote } from '../components/coverage.js';
 
 const MODES = ['remote', 'hybrid', 'onsite'];
@@ -356,14 +357,6 @@ function DuplicateMark({ row, run }) {
   return html`<span class="tag dup" title=${text}>${Icon.Duplicate()}<span>${text}</span></span>`;
 }
 
-// The salary a posting publishes, as a monthly range (other periods are not converted).
-function offeredMonthly(published) {
-  if (!published) return null;
-  const divide = { month: 1, year: 12 }[published.period || 'month'];
-  if (!divide) return null;
-  return { min: Math.round(published.min / divide), max: Math.round(published.max / divide), currency: published.currency };
-}
-
 // "1 company, 2 your history": how many sources of each kind support a suggestion.
 function sourceKinds(t, salary) {
   const counts = salary.counts || { market: salary.source_count };
@@ -489,14 +482,15 @@ function Breakdown({ score }) {
     </div>`;
 }
 
-function SalaryDetail({ salary }) {
+function SalaryDetail({ salary, published }) {
   const { t, fmt } = useUi();
   if (!salary) {
-    return html`<div class="panel"><h2>${t('detail.salary')}</h2><p class="note">${t('detail.notResearched')}</p></div>`;
+    return html`<div class="panel"><h2>${t('detail.salary')}</h2><${PublishedInDetail} published=${published} /><p class="note">${t('detail.notResearched')}</p></div>`;
   }
   if (salary.status === 'no_data') {
     return html`<div class="panel">
       <h2>${t('detail.salary')}</h2>
+      <${PublishedInDetail} published=${published} />
       <strong>${t('detail.noData')}</strong>
       ${salary.checked && html`<span class="small">${t('detail.checked')}</span>
         <ul class="checked">${salary.checked.map((item) => html`<li>${item}</li>`)}</ul>`}
@@ -511,6 +505,7 @@ function SalaryDetail({ salary }) {
   return html`
     <div class="panel">
       <h2>${t('detail.salary')}</h2>
+      <${PublishedInDetail} published=${published} />
       <div class="stack" style=${{ gap: '2px' }}>
         <div style=${{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
           <span class="big-money">${fmt.money(salary.amount, salary.currency)}</span>
@@ -547,7 +542,7 @@ function RowDetail({ row, run, onTrack, onDismiss, onRestore }) {
           ${row.form_question_count > 0 && html`<span class="muted">${t('detail.questions', { count: row.form_question_count })}</span>`}
         </${PostingDescription}>
         <${Breakdown} score=${row.score} />
-        <${SalaryDetail} salary=${row.salary} />
+        <${SalaryDetail} salary=${row.salary} published=${row.published_salary} />
       </div>
       <${EstimatePanel} estimate=${row.estimate} fit=${row.fit} />
       ${!row.application && !row.dismissal && html`
