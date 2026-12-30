@@ -10,8 +10,9 @@ of them instantly, and updates what happened.
 The board SHALL list every tracked application with its score, title, company
 and conditions (including the work mode with its detail), status and tags,
 document state, applied date and channel, salary asked next to salary
-suggested and, when recorded, salary offered, next step, and a link to the
-original posting on its source site.
+suggested, the salary the posting publishes when it has one and, when
+recorded, salary offered, next step, and a link to the original posting on
+its source site.
 
 #### Scenario: Score changed by a resume
 - **WHEN** an application's score changed after the sent resume was uploaded
@@ -28,6 +29,10 @@ original posting on its source site.
 #### Scenario: Offered salary shown
 - **WHEN** an application has an offered salary of 14,000 PEN and an asked salary of 15,000 PEN
 - **THEN** its row shows the offered salary under the asked and suggested salaries
+
+#### Scenario: Published salary shown
+- **WHEN** the posting of an application publishes a range of 1,200 to 2,000 USD a month
+- **THEN** its row shows that range as published, apart from the suggested salary
 
 ### Requirement: Real-time search, filtering, and sorting
 The board SHALL filter as the user types across title, company, notes, and

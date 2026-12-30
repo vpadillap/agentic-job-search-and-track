@@ -159,7 +159,8 @@ detail, showing each row as a card at phone width.
 ### Requirement: Salary column with the agent's suggestion
 The salary cell SHALL show the offered salary when the posting has one and the
 suggested range with the count of sources by kind; the agent's note SHALL be
-shown in the salary detail and as the cell's tooltip. The detail SHALL list
+shown in the salary detail and as the cell's tooltip. The detail SHALL show
+the salary the posting publishes, with or without a suggestion, and SHALL list
 every input used with its link or reference, the reports set aside and why,
 and the dates. When there is no suggestion, it SHALL say that there is no
 salary data and what was checked.
@@ -171,6 +172,10 @@ salary data and what was checked.
 #### Scenario: No suggestion
 - **WHEN** a posting offers no salary and the agent found no source
 - **THEN** the cell says there is no salary data and the detail lists what was checked
+
+#### Scenario: Published salary without a suggestion
+- **WHEN** a posting publishes a range and the agent made no suggestion
+- **THEN** the detail shows the published range
 
 ### Requirement: Postings shown while the search runs
 While a search is running, the board SHALL show each new posting as soon as

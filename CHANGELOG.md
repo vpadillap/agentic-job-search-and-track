@@ -5,6 +5,15 @@ merged into `main`. The agent reads it to tell you what an update brings
 (`/update`); the last three lines of each entry are for it: the job or salary
 sites the change adds, the one-time offers it brings, and anything you must do.
 
+## 2026-12-30 · show-published-salary
+
+Fixed
+- The salary a company publishes in its posting is now visible everywhere. The Applications board showed only the agent's suggestion; each row now also says "published" with the company's range. In Search, a posting's detail always shows the published range, even when there is no suggestion.
+
+Providers: none
+Offers: none
+Action: none.
+
 ## 2026-12-23 · salary-period-from-context
 
 Changed
